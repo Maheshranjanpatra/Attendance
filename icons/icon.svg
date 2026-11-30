@@ -1,8 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="22" fill="#6366f1"/>
-  <rect x="24" y="30" width="52" height="46" rx="8" fill="none" stroke="#fff" stroke-width="5"/>
-  <line x1="29" y1="42" x2="71" y2="42" stroke="#fff" stroke-width="5"/>
-  <line x1="36" y1="24" x2="36" y2="34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-  <line x1="64" y1="24" x2="64" y2="34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
-  <polyline points="38,58 47,67 65,47" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="100%" height="100%" role="img" aria-label="Attendance logo">
+  <title>Attendance</title>
+  <defs>
+    <filter id="calShadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#1E1B4B" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect x="4" y="4" width="112" height="112" rx="28" fill="#6366F1"/>
+  <g transform="translate(60,60) scale(0.86) translate(-60,-60)">
+    <rect x="18" y="24" width="84" height="80" rx="16" fill="#FFFFFF" filter="url(#calShadow)"/>
+    <path d="M18 40 Q18 24 34 24 L86 24 Q102 24 102 40 L102 46 L18 46 Z" fill="#312E81"/>
+    <path d="M18 46 L102 46" stroke="#4F46E5" stroke-width="5" stroke-linecap="round"/>
+    <rect x="38" y="14" width="7" height="18" rx="3.5" fill="#4F46E5"/>
+    <rect x="75" y="14" width="7" height="18" rx="3.5" fill="#4F46E5"/>
+    <rect x="33" y="58" width="14" height="14" rx="4" fill="#6366F1"/>
+    <rect x="53" y="58" width="14" height="14" rx="4" fill="#4F46E5"/>
+    <rect x="73" y="58" width="14" height="14" rx="4" fill="#312E81"/>
+    <rect x="33" y="78" width="14" height="14" rx="4" fill="#4F46E5"/>
+    <rect x="53" y="78" width="14" height="14" rx="4" fill="#312E81"/>
+    <circle cx="80" cy="85" r="8" fill="#6366F1"/>
+    <path d="M76 85 L78.8 87.8 L84 81.5" stroke="#FFFFFF" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>
