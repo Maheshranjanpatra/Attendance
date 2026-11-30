@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6366f1">
-<meta name="description" content="Hazri — offline-first attendance tracker for students: bunk calculator, calendar, exams and semester statistics.">
+<meta name="description" content="Myattendance — an offline-first attendance tracker for students.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Hazri">
-<title>Hazri — Attendance Tracker</title>
+<meta name="apple-mobile-web-app-title" content="Myattendance">
+<title>Myattendance — Attendance Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -20,7 +20,7 @@
     <button type="button" class="menu-btn" id="open-side-menu" aria-label="Open menu">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/></svg>
     </button>
-    <span class="topbar-brand">Hazri</span>
+    <span class="topbar-brand">Myattendance</span>
   </header>
 
   <div class="side-menu-overlay" id="side-menu-overlay"></div>
@@ -29,7 +29,7 @@
       <div class="side-profile stagger" data-stagger="1">
         <div class="side-avatar" id="side-avatar">?</div>
         <h3 class="side-name" id="side-name">Hey you</h3>
-        <p class="side-vibe" id="side-vibe">Your attendance ride-or-die</p>
+        <p class="side-vibe" id="side-vibe">A thoughtful partner for your attendance goals</p>
         <p class="side-meta" id="side-meta"></p>
       </div>
       <div class="side-divider stagger" data-stagger="2"></div>
@@ -43,7 +43,7 @@
       <button type="button" class="side-link stagger" data-stagger="4" id="side-goto-settings">
         <span class="side-link-icon" data-icon="settings"></span> Settings
       </button>
-      <p class="side-footer-note stagger" data-stagger="4">I&rsquo;m not leaving. Your % is my personality now.</p>
+      <p class="side-footer-note stagger" data-stagger="4">Steady progress, one class at a time.</p>
     </div>
   </aside>
 
@@ -100,7 +100,12 @@
       UI.applyTheme();
       UI.initChrome();
       await UI.navigate('dashboard', { animateNav: false });
+      await UI.checkBackupReminder();
       window.addEventListener('resize', () => UI.repositionNavIndicator(false));
+      window.addEventListener('focus', () => UI.checkBackupReminder());
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') UI.checkBackupReminder();
+      });
 
       document.getElementById('bottom-nav').addEventListener('click', (e) => {
         const btn = e.target.closest('.nav-btn');

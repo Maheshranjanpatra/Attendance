@@ -4,7 +4,7 @@
  * (see db.js), never behind this cache, so it survives cache purges.
  * Bump CACHE_VERSION whenever any shell file changes to force an update.
  */
-const CACHE_VERSION = 'hazri-v20.0';
+const CACHE_VERSION = 'myattendance-v21.0';
 const SHELL_FILES = [
   './',
   './index.html',

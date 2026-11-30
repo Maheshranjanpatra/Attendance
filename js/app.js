@@ -201,13 +201,16 @@ const App = (() => {
     return { present, absent, od, target, ...attendance, canSkip, needed, severity };
   }
 
-  /** Unique timetable slots for a subject on a date (deduped by time). */
+  /** Unique scheduled and already-recorded slots for a subject on a date. */
   function slotsForSubjectDate(subjectId, dateStr) {
     const dow = DateUtils.dayOfWeek(dateStr);
-    const times = state.timetable
+    const scheduledTimes = state.timetable
       .filter(t => t.subjectId === subjectId && t.dayOfWeek === dow)
       .map(t => normClassTime(t.time));
-    const unique = [...new Set(times)].sort();
+    const recordedTimes = state.attendance
+      .filter(r => r.subjectId === subjectId && r.date === dateStr)
+      .map(r => normClassTime(r.classTime));
+    const unique = [...new Set([...scheduledTimes, ...recordedTimes])].sort();
     return unique.length ? unique : ['00:00'];
   }
 
@@ -284,6 +287,21 @@ const App = (() => {
     return saved;
   }
 
+  async function markAllClassesPresent(dateStr) {
+    if (isHoliday(dateStr)) {
+      throw new Error('This date is marked as a holiday. Remove the holiday first to mark attendance.');
+    }
+
+    const slots = state.subjects.flatMap(subject =>
+      slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))
+    );
+    for (const { subject, classTime } of slots) {
+      const current = recordFor(subject.id, dateStr, classTime);
+      await markAttendance(subject.id, dateStr, classTime, 'PRESENT', current?.notes || '');
+    }
+    return slots.length;
+  }
+
   async function deleteAttendanceRecord(id) {
     const existing = state.attendance.find(r => r.id === id);
     if (!existing) return;
@@ -335,6 +353,12 @@ const App = (() => {
     return state.exams.filter(e => e.date === dateStr && !e.done);
   }
 
+  function upcomingExams(fromDate = DateUtils.todayStr()) {
+    return state.exams
+      .filter(e => !e.done && e.date >= fromDate)
+      .sort((a, b) => a.date.localeCompare(b.date) || String(a.subjectId).localeCompare(String(b.subjectId)));
+  }
+
   async function addExam(subjectId, dateStr, title = '', notes = '') {
     const exam = {
       subjectId: Number(subjectId),
@@ -369,9 +393,9 @@ const App = (() => {
   return {
     state, loadAll, attendanceFor, subjectStats, recordsForStats, currentSemesterRange,
     isHoliday, timetableForDate, slotsForSubjectDate,
-    recordFor, markAttendance, deleteAttendanceRecord, undoLastAction,
+    recordFor, markAttendance, markAllClassesPresent, deleteAttendanceRecord, undoLastAction,
     setHoliday, removeHolidayByDate,
-    examsForDate, pendingExamsForDate, addExam, removeExam, setExamDone
+    examsForDate, pendingExamsForDate, upcomingExams, addExam, removeExam, setExamDone
   };
 })();
 

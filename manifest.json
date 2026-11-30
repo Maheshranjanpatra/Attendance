@@ -1,6 +1,6 @@
 {
-  "name": "Hazri — Attendance Tracker",
-  "short_name": "Hazri",
+  "name": "Myattendance — Attendance Tracker",
+  "short_name": "Myattendance",
   "description": "Offline-first attendance tracker with bunk calculator, calendar and semester statistics.",
   "id": "./index.html",
   "start_url": "./index.html",

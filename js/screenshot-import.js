@@ -184,14 +184,10 @@ const ScreenshotImport = (() => {
       if (ocrPresent != null) {
         s -= Math.abs(p - ocrPresent) * 40;
         if (p === ocrPresent) s += 120;
-      } else {
-        s += Math.min(p, 25);
       }
       if (ocrAbsent != null) {
         s -= Math.abs(a - ocrAbsent) * 40;
         if (a === ocrAbsent) s += 120;
-      } else {
-        s += Math.min(a, 15);
       }
       // Prefer the alignment that puts marks on earlier days (not shifted +2 weeks)
       const daySum = result.presentDays.reduce((x, d) => x + d, 0)
@@ -320,20 +316,27 @@ const ScreenshotImport = (() => {
     }
     const pOk = ocrPresent == null || ocrPresent === detectedP;
     const aOk = ocrAbsent == null || ocrAbsent === detectedA;
-    if (pOk && aOk) {
+    if (!pOk || !aOk) {
       return {
-        verified: true,
+        verified: false,
+        mismatch: true,
+        message:
+          `Count mismatch — portal says ${ocrPresent ?? '?'}P / ${ocrAbsent ?? '?'}A, ` +
+          `but we counted ${detectedP} green / ${detectedA} red. ` +
+          `Upload a clearer full-screen photo, or fix the days before applying.`
+      };
+    }
+    if (ocrPresent == null || ocrAbsent == null) {
+      return {
+        verified: false,
         mismatch: false,
-        message: `Verified: ${detectedP} present, ${detectedA} absent match the portal footer.`
+        message: 'Only one portal total was readable. Double-check the detected days before applying.'
       };
     }
     return {
-      verified: false,
-      mismatch: true,
-      message:
-        `Count mismatch — portal says ${ocrPresent ?? '?'}P / ${ocrAbsent ?? '?'}A, ` +
-        `but we counted ${detectedP} green / ${detectedA} red. ` +
-        `Upload a clearer full-screen photo, or fix the days before applying.`
+      verified: true,
+      mismatch: false,
+      message: `Verified: ${detectedP} present, ${detectedA} absent match the portal footer.`
     };
   }
 
@@ -357,14 +360,18 @@ const ScreenshotImport = (() => {
 
     // Extra pass on top band for subject title (less noise from calendar numbers)
     let subjectName = parseSubjectName(rawText);
+    let headerText = '';
     try {
-      const topBand = cropBand(canvas, 0.02, 0.14);
+      const topBand = cropBand(canvas, 0.02, 0.24);
       const top = await Tesseract.recognize(topBand, 'eng');
-      const topSubject = parseSubjectName(top?.data?.text || '');
+      headerText = top?.data?.text || '';
+      const topSubject = parseSubjectName(headerText);
       if (topSubject && topSubject.length >= 3) subjectName = topSubject;
-    } catch (_) { /* keep full-page subject */ }
+    } catch (err) {
+      console.warn('Focused OCR pass failed; using full-page text.', err);
+    }
 
-    const { month, year } = parseMonthYear(rawText);
+    const { month, year } = parseMonthYear(`${headerText}\n${rawText}`);
     const { presentCount, absentCount } = parseFooterCounts(rawText);
 
     if (!month || !year) {
@@ -391,7 +398,7 @@ const ScreenshotImport = (() => {
     const color = detectDayColors(ctx, w, h, year, month, presentCount, absentCount);
     const verify = verifyCounts(color.presentDays, color.absentDays, presentCount, absentCount);
 
-    let confidence = color.confidence;
+    let confidence = 'low';
     if (verify.mismatch) confidence = 'mismatch';
     else if (verify.verified) confidence = 'verified';
 
@@ -431,9 +438,19 @@ const ScreenshotImport = (() => {
    * Apply only PRESENT / ABSENT rows. Skips holidays. Appends by subject name.
    */
   async function applyToApp(parsed, { subjectId, subjectName, year, month } = {}) {
-    const y = year || parsed.year;
-    const m = month || parsed.month;
-    if (!y || !m) throw new Error('Month/year missing — pick them on the confirm screen');
+    const yearNumber = Number(year || parsed.year);
+    const monthNumber = Number(month || parsed.month);
+    if (!Number.isInteger(yearNumber) || yearNumber < 2000 || yearNumber > 2100
+      || !Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) {
+      throw new Error('Choose a valid month and year on the confirm screen.');
+    }
+    if (!Array.isArray(parsed.days)) throw new Error('No readable attendance days were found.');
+    const lastDay = DateUtils.daysInMonth(yearNumber, monthNumber - 1);
+    const invalidDay = parsed.days.find(({ day, status }) =>
+      (status === 'PRESENT' || status === 'ABSENT')
+      && (!Number.isInteger(day) || day < 1 || day > lastDay)
+    );
+    if (invalidDay) throw new Error(`Day ${invalidDay.day} is not valid for the selected month.`);
 
     let sid = subjectId;
     if (!sid) {
@@ -452,7 +469,7 @@ const ScreenshotImport = (() => {
           teacher: '',
           classesPerWeek: 4,
           targetPercentage: App.state.settings?.defaultTarget || 75,
-          startDate: `${y}-${String(m).padStart(2, '0')}-01`,
+          startDate: `${yearNumber}-${String(monthNumber).padStart(2, '0')}-01`,
           endDate: null,
           color
         });
@@ -467,7 +484,7 @@ const ScreenshotImport = (() => {
 
     for (const { day, status } of parsed.days) {
       if (status !== 'PRESENT' && status !== 'ABSENT') continue;
-      const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dateStr = `${yearNumber}-${String(monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       if (App.isHoliday && App.isHoliday(dateStr)) {
         skippedHoliday++;
         continue;
@@ -493,6 +510,15 @@ const ScreenshotImport = (() => {
     applyToApp,
     findSubjectByName,
     normalizeName,
+    parseMonthYear,
+    parseFooterCounts,
+    parseSubjectName,
+    pixelClass,
+    detectDayColors,
     verifyCounts
   };
 })();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = ScreenshotImport;
+}

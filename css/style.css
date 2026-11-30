@@ -785,6 +785,65 @@ body { font-family: var(--font-display); letter-spacing: -0.01em; }
   padding-left: 18px;
 }
 
+/* Dashboard actions and exam reminders */
+.today-classes-card,
+.upcoming-exams-card { padding: 10px 14px 14px; }
+.today-class-list,
+.upcoming-exam-list { display: flex; flex-direction: column; }
+.today-class-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
+}
+.today-class-row:last-child { border-bottom: 0; }
+.today-class-row .subject-dot { width: 9px; height: 9px; }
+.today-class-name { min-width: 0; font-size: 13px; font-weight: 650; }
+.today-class-time { color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.today-class-status {
+  grid-column: 2 / -1;
+  color: var(--text-faint);
+  font-size: 11px;
+  margin-top: -5px;
+}
+.today-class-status.status-present { color: var(--safe); }
+.today-class-status.status-absent { color: var(--critical); }
+.today-class-status.status-od { color: var(--od); }
+.today-classes-card > .btn { margin-top: 12px; }
+.today-classes-note { margin: 8px 0 0; font-size: 11.5px; }
+.upcoming-exam-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.upcoming-exam-row:last-child { border-bottom: 0; }
+.upcoming-exam-row > svg { width: 17px; height: 17px; color: var(--text-faint); flex-shrink: 0; }
+.upcoming-exam-date {
+  width: 58px;
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.upcoming-exam-detail { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.upcoming-exam-detail strong,
+.upcoming-exam-detail span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upcoming-exam-detail strong { font-size: 13px; }
+.upcoming-exam-detail span { color: var(--text-muted); font-size: 12px; }
+.upcoming-empty { margin: 0; padding: 8px 2px 12px; }
+.upcoming-more { margin: 7px 0; }
+.upcoming-exams-card > .btn { margin-top: 8px; }
+
 /* Class count (attended vs conducted per subject) */
 .class-count-list { padding: 4px 10px; }
 .class-count-row {
@@ -875,12 +934,15 @@ body { font-family: var(--font-display); letter-spacing: -0.01em; }
 /* Floating cutout bottom nav */
 .nav-wrapper {
   position: fixed;
-  left: 12px; right: 12px;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 50;
+  isolation: isolate;
 }
 .bottom-nav {
   position: relative;
+  width: 100%;
   height: 72px;
   border-radius: 28px;
   border: 1px solid var(--border);
@@ -935,6 +997,7 @@ body { font-family: var(--font-display); letter-spacing: -0.01em; }
   transition: transform 0.5s cubic-bezier(0.5, 1.5, 0.4, 1);
   z-index: 1;
   pointer-events: none;
+  will-change: transform;
   /* clean circle only — no flare / spike pseudo-elements */
 }
 .nav-indicator-orb {
@@ -949,7 +1012,8 @@ body { font-family: var(--font-display); letter-spacing: -0.01em; }
 }
 
 .nav-btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   position: relative;
   z-index: 2;
   height: 72px;
@@ -1006,6 +1070,8 @@ body { font-family: var(--font-display); letter-spacing: -0.01em; }
 #app-update-banner {
   bottom: calc(100px + env(safe-area-inset-bottom, 0px)) !important;
 }
+
+.backup-reminder-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 
 /* Side menu */
 .side-menu-overlay {

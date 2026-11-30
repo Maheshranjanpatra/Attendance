@@ -125,7 +125,7 @@ const UI = (() => {
     cutout.style.transition = animate
       ? 'transform 0.5s cubic-bezier(0.5, 1.5, 0.4, 1)'
       : 'none';
-    cutout.style.transform = `translateX(${centerLeft - half}px)`;
+    cutout.style.transform = `translate3d(${centerLeft - half}px, 0, 0)`;
   }
 
   async function navigate(view, { animateNav = true } = {}) {
@@ -157,26 +157,22 @@ const UI = (() => {
     const first = name ? name.split(/\s+/)[0] : '';
     const h = new Date().getHours();
     const lines = first ? [
-      h < 12 ? `Morning, ${first} — I already checked your % like a clingy partner` :
-      h < 17 ? `Hey ${first}, still here. Your attendance is my whole personality now` :
-               `Night owl ${first}… come here, let me stress about your bunks for you`
+      h < 12 ? `Good morning, ${first}. Let’s make today a steady start.` :
+      h < 17 ? `Hi ${first}. I’m here to help you stay on top of things.` :
+               `Good evening, ${first}. Let’s check in on your progress.`
     ] : [
-      h < 12 ? 'Morning, stranger — tell me your name so I can obsess properly' :
-      h < 17 ? 'Hey you. I keep score so you do not have to' :
-               'Late night grind? I am not sleeping on your percentage either'
+      h < 12 ? 'Good morning. Ready for a fresh start?' :
+      h < 17 ? 'A quick check-in can make the week easier.' :
+               'Good evening. Let’s see how things are going.'
     ];
     return lines[0];
   }
 
   function partnerLine() {
-    const name = (App.state.settings?.userName || '').trim().split(/\s+/)[0];
-    const opts = name ? [
-      `${name}, I am not your professor — I am worse. I actually care if you show up.`,
-      `If you bunk, I notice. If you climb back, I get annoyingly proud.`,
-      `Your calendar is basically our relationship status.`
-    ] : [
-      'I am the one who actually tracks your chaos.',
-      'Not a spreadsheet. More like the partner who texts “did you go to class?”'
+    const opts = [
+      'A thoughtful study partner for keeping track, planning ahead, and getting back on course.',
+      'No pressure or judgement. We’ll take your classes one day at a time.',
+      'Your progress is yours; I’m here to help make it easier to follow.'
     ];
     return opts[Math.floor(Date.now() / 86400000) % opts.length];
   }
@@ -216,6 +212,68 @@ const UI = (() => {
 
   function renderDashboard() {
     const overall = overallStats();
+    const today = DateUtils.todayStr();
+    const todaySlots = App.state.subjects.flatMap(subject =>
+      App.slotsForSubjectDate(subject.id, today).map(classTime => ({
+        subject,
+        classTime,
+        status: App.recordFor(subject.id, today, classTime)?.status || ''
+      }))
+    );
+    const todayIsHoliday = App.isHoliday(today);
+
+    const classesHtml = App.state.subjects.length === 0
+      ? ''
+      : `
+        <section class="section">
+          <div class="section-title">Today’s classes <span class="section-sub">${todaySlots.length} ${todaySlots.length === 1 ? 'class' : 'classes'}</span></div>
+          <div class="card today-classes-card">
+            <div class="today-class-list">
+              ${todaySlots.map(({ subject, classTime, status }) => `
+                <div class="today-class-row">
+                  <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
+                  <span class="today-class-name">${escapeHtml(subject.name)}</span>
+                  <span class="today-class-time">${classTime === '00:00' ? 'Unscheduled' : escapeHtml(classTime)}</span>
+                  <span class="today-class-status${status ? ` status-${status.toLowerCase()}` : ''}">${status ? statusLabel(status) : 'Not marked'}</span>
+                </div>
+              `).join('')}
+            </div>
+            <button type="button" class="btn btn-primary full-width" id="mark-all-present" ${todayIsHoliday ? 'disabled' : ''}>
+              ${Icons.check}<span>${todayIsHoliday ? 'Today is a holiday' : `Mark all ${todaySlots.length} present`}</span>
+            </button>
+            <p class="detail-note today-classes-note">${todayIsHoliday
+              ? 'Remove the holiday before recording attendance.'
+              : 'Includes every subject. Saved class times are used where available; existing marks will be changed to Present.'}</p>
+          </div>
+        </section>`;
+
+    const upcoming = App.upcomingExams(today);
+    const upcomingHtml = `
+      <section class="section">
+        <div class="section-title">Upcoming exams</div>
+        <div class="card upcoming-exams-card">
+          ${upcoming.length ? `
+            <div class="upcoming-exam-list">
+              ${upcoming.slice(0, 5).map(exam => {
+                const subject = App.state.subjects.find(s => s.id === exam.subjectId);
+                const dateLabel = exam.date === today
+                  ? 'Today'
+                  : DateUtils.relativeLabel(exam.date);
+                return `<button type="button" class="upcoming-exam-row" data-exam-date="${exam.date}">
+                  <span class="upcoming-exam-date">${escapeHtml(dateLabel)}</span>
+                  <span class="upcoming-exam-detail">
+                    <strong>${escapeHtml(subject?.name || 'Subject')}</strong>
+                    <span>${escapeHtml(exam.title || 'Exam')}</span>
+                  </span>
+                  ${Icons.chevronRight}
+                </button>`;
+              }).join('')}
+            </div>
+            ${upcoming.length > 5 ? `<p class="detail-note upcoming-more">And ${upcoming.length - 5} more on your calendar.</p>` : ''}
+          ` : `<p class="empty-note upcoming-empty">No upcoming exams added yet. Add one in Calendar when you’re ready.</p>`}
+          <button type="button" class="btn btn-secondary full-width" id="upcoming-exams-calendar">${Icons.calendar}<span>Open calendar</span></button>
+        </div>
+      </section>`;
 
     // Per-subject alerts: any subject with data that is below its own target
     const lowSubjects = App.state.subjects
@@ -227,8 +285,8 @@ const UI = (() => {
         <div class="home-alert-top">
           <span class="home-alert-icon">${Icons.alertTriangle}</span>
           <div>
-            <div class="home-alert-title">${lowSubjects.length === 1 ? 'One subject needs a little love' : `${lowSubjects.length} subjects need a little love`}</div>
-            <div class="home-alert-sub">Overall can look fine while one course quietly slips. Quick check-in:</div>
+            <div class="home-alert-title">${lowSubjects.length === 1 ? 'One subject needs attention' : `${lowSubjects.length} subjects need attention`}</div>
+            <div class="home-alert-sub">Your overall percentage can hide a subject that needs attention. Here’s a quick check-in:</div>
           </div>
         </div>
         <ul class="home-alert-list">
@@ -247,7 +305,7 @@ const UI = (() => {
       </section>`;
 
     const subjectsHtml = App.state.subjects.length === 0
-      ? `<div class="empty-note">No subjects yet. Hit Subjects and add your first course — we&rsquo;ll start counting together.</div>`
+      ? `      <div class="empty-note">No subjects yet. Add your first course in Subjects to start tracking attendance.</div>`
       : App.state.subjects.map(s => {
           const st = App.subjectStats(s);
           return `<div class="subject-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
@@ -261,11 +319,13 @@ const UI = (() => {
     viewRoot().innerHTML = `
       <header class="page-header">
         <p class="greeting">${greeting()}</p>
-        <h1>${App.state.subjects.length ? 'Us, keeping score' : 'Say the word — I am all in'}</h1>
+        <h1>${App.state.subjects.length ? 'Your attendance, at a glance' : 'Let’s get started'}</h1>
         <p class="detail-note" style="margin-top:6px">${partnerLine()}</p>
       </header>
 
       ${alertHtml}
+      ${classesHtml}
+      ${upcomingHtml}
 
       <section class="card overall-card">
         <div class="overall-top">
@@ -287,6 +347,29 @@ const UI = (() => {
     viewRoot().querySelectorAll('[data-goto-subject]').forEach(row => {
       row.addEventListener('click', () => openSubjectDetail(Number(row.dataset.gotoSubject)));
     });
+    document.getElementById('mark-all-present')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const marked = await App.markAllClassesPresent(today);
+        toast(`${marked} ${marked === 1 ? 'class' : 'classes'} marked present.`);
+        renderDashboard();
+      } catch (err) {
+        button.disabled = false;
+        toast(err.message || 'Could not mark all classes present.');
+      }
+    });
+    document.getElementById('upcoming-exams-calendar')?.addEventListener('click', () => {
+      App.state.calendarCursor = today;
+      navigate('calendar');
+    });
+    viewRoot().querySelectorAll('[data-exam-date]').forEach(button => {
+      button.addEventListener('click', () => {
+        const date = button.dataset.examDate;
+        App.state.calendarCursor = date;
+        navigate('calendar').then(() => openDayDetail(date));
+      });
+    });
   }
 
   function statusLabel(status) {
@@ -295,10 +378,10 @@ const UI = (() => {
 
   function markToast(status) {
     return {
-      PRESENT: 'Present — that\'s the one. Proud of you.',
-      ABSENT: 'Absent logged. We all have those days.',
-      OD: 'OD noted. Official business, we respect it.',
-      CANCELLED: 'Class cancelled. Free hour unlocked.'
+      PRESENT: 'Marked present.',
+      ABSENT: 'Absence recorded.',
+      OD: 'OD recorded.',
+      CANCELLED: 'Class marked as cancelled.'
     }[status] || `Marked ${statusLabel(status)}`;
   }
 
@@ -309,12 +392,12 @@ const UI = (() => {
       const skipOrNeed = st.hasData
         ? (st.percentage >= st.target
             ? (st.canSkip > 0
-                ? `You can bunk <strong>${isFinite(st.canSkip) ? st.canSkip : '∞'}</strong> more — don&rsquo;t go wild`
-                : `Target locked. Bunk if you must, but we&rsquo;re watching`)
+                ? `You can miss <strong>${isFinite(st.canSkip) ? st.canSkip : '∞'}</strong> more class${st.canSkip === 1 ? '' : 'es'} and stay on target`
+                : `You’re on target. Keep an eye on upcoming classes`)
             : (st.needed.reachable
-                ? `Show up for the next <strong>${st.needed.classesNeeded}</strong> — comeback starts now`
-                : `Math is undefeated. Lower the target or show up more`))
-        : 'No classes yet — mark one and we&rsquo;ll start the scoreboard';
+                ? `Attend the next <strong>${st.needed.classesNeeded}</strong> class${st.needed.classesNeeded === 1 ? '' : 'es'} to reach your target`
+                : `Consider adjusting your target or attending more classes`))
+        : 'No classes recorded yet. Mark one to get started.';
 
       return `
       <div class="card subject-card" style="--accent:${s.color || '#6366f1'}">
@@ -343,7 +426,7 @@ const UI = (() => {
         <h1>Your subjects</h1>
         <button class="btn btn-primary btn-sm" id="add-subject-btn">${Icons.plus}<span>Add</span></button>
       </header>
-      <div class="subject-cards">${cards || `<div class="empty-note card">Empty syllabus energy. Tap Add and introduce us to your first subject.</div>`}</div>
+      <div class="subject-cards">${cards || `<div class="empty-note card">Add a subject to start tracking your attendance.</div>`}</div>
     `;
 
     document.getElementById('add-subject-btn').addEventListener('click', () => openSubjectForm());
@@ -450,7 +533,7 @@ const UI = (() => {
 
       await App.loadAll();
       closeModal();
-      toast(existing ? 'Subject updated. Looking sharper already.' : 'Subject added. Let\'s keep this one healthy.');
+      toast(existing ? 'Subject updated.' : 'Subject added.');
       render();
     });
   }
@@ -475,16 +558,16 @@ const UI = (() => {
     const st = App.subjectStats(subject);
 
     const bunkHtml = !st.hasData
-      ? `<p class="detail-note">No classes logged yet. Mark a few and the bunk calculator stops napping.</p>`
+      ? `<p class="detail-note">No classes logged yet. Add a few records to see your attendance guidance.</p>`
       : st.percentage >= st.target
         ? `<p class="detail-note">You&rsquo;re at <strong>${pct(st.percentage)}</strong> (target <strong>${st.target}%</strong>).<br>${
             st.canSkip > 0
-              ? `Green light to bunk <strong>${isFinite(st.canSkip) ? st.canSkip : '∞'}</strong> more class${st.canSkip === 1 ? '' : 'es'} and still stay safe. Treat yourself — carefully.`
-              : `Target locked. You can bunk, but we&rsquo;re both a little nervous about the next one.`
+              ? `You can miss <strong>${isFinite(st.canSkip) ? st.canSkip : '∞'}</strong> more class${st.canSkip === 1 ? '' : 'es'} and stay on target.`
+              : `You&rsquo;re on target. Keep an eye on upcoming classes.`
           }</p>`
         : `<p class="detail-note">You&rsquo;re at <strong>${pct(st.percentage)}</strong> (target <strong>${st.target}%</strong>).<br>${st.needed.reachable
-            ? `Show up for the next <strong>${st.needed.classesNeeded}</strong> class${st.needed.classesNeeded === 1 ? '' : 'es'} in a row (no absences) and you land around <strong>${st.needed.projected}%</strong>. Early alarm energy — we believe in you.`
-            : `Hitting ${st.target}% from here needs a miracle or a lower target. Math is undefeated; we still care.`}</p>`;
+            ? `Attend the next <strong>${st.needed.classesNeeded}</strong> class${st.needed.classesNeeded === 1 ? '' : 'es'} in a row to reach around <strong>${st.needed.projected}%</strong>.`
+            : `Reaching ${st.target}% may take time. You can review your target or keep attending classes.`}</p>`;
 
     // Simple future projection: next 8 weeks default, using classesPerWeek.
     const weeksAhead = 8;
@@ -506,7 +589,7 @@ const UI = (() => {
       </div>
 
       <div class="detail-section">
-        <div class="section-title">Bunk coach</div>
+        <div class="section-title">Attendance guidance</div>
         ${bunkHtml}
       </div>
 
@@ -516,7 +599,7 @@ const UI = (() => {
           <tr><th>Scenario</th><th>You&rsquo;d be at</th></tr>
           <tr><td>Show up every time</td><td>${pct(scenarios[0].pct)}</td></tr>
           <tr><td>Miss 2 (life happens)</td><td>${pct(scenarios[1].pct)}</td></tr>
-          <tr><td>Miss 5 (ambitious bunking)</td><td>${pct(scenarios[2].pct)}</td></tr>
+          <tr><td>Miss 5 classes</td><td>${pct(scenarios[2].pct)}</td></tr>
         </table>
       </div>
 
@@ -811,7 +894,7 @@ const UI = (() => {
     document.getElementById('holiday-toggle').addEventListener('change', async (e) => {
       if (e.target.checked) {
         await App.setHoliday(dateStr);
-        toast('Holiday locked in. Rest mode: on.');
+        toast('Holiday saved.');
       } else {
         await App.removeHolidayByDate(dateStr);
         toast('Holiday cleared. Back to the grind.');
@@ -952,7 +1035,7 @@ const UI = (() => {
                 ${progressBar(p.hasData ? p.percentage : 0, AttendanceEngine.getSeverity(p.hasData ? p.percentage : 0, p.subject.targetPercentage ?? settings.defaultTarget).level)}
                 <span>${p.hasData ? pct(p.percentage) : '—'}</span>
               </div>
-            </div>`).join('') : `<div class="empty-note">No subjects yet. Your stats will look less lonely once you add some.</div>`}
+            </div>`).join('')             : `<div class="empty-note">Add subjects to see a per-subject attendance breakdown.</div>`}
         </div>
       </section>
     `;
@@ -1008,8 +1091,9 @@ const UI = (() => {
       <section class="section">
         <div class="section-title">Backup</div>
         <div class="card">
-          <button class="btn btn-secondary full-width" id="export-btn">${Icons.download}<span>Export Backup (JSON)</span></button>
+          <button class="btn btn-secondary full-width" id="export-btn">${Icons.download}<span>Export backup (JSON)</span></button>
           <p class="detail-note" style="margin-top:10px">Download a JSON of everything — subjects, attendance, holidays, timetable, settings. Keep it somewhere safe.</p>
+          <p class="detail-note">Myattendance will remind you every 7 days until you export a backup or choose to be reminded later.</p>
           <button class="btn btn-secondary full-width" id="import-btn" style="margin-top:12px">${Icons.upload}<span>Import Backup (JSON)</span></button>
           <input type="file" id="import-file-input" accept="application/json,.json" style="display:none">
           <p class="detail-note" style="margin-top:10px">Restoring on a new install or after an upgrade? Import your last export here — no need to re-enter your attendance.</p>
@@ -1034,7 +1118,7 @@ const UI = (() => {
       e.target.value = v;
       await AttendanceDB.updateSettings({ defaultTarget: v });
       await App.loadAll();
-      toast('Default target updated. Aim higher, or chill — your call.');
+      toast('Default target updated.');
     });
     document.getElementById('set-od').addEventListener('change', async (e) => {
       await AttendanceDB.updateSettings({ odCountsAsPresent: e.target.checked });
@@ -1089,7 +1173,10 @@ const UI = (() => {
     });
     wireSemesterRows();
 
-    document.getElementById('export-btn').addEventListener('click', doExport);
+    document.getElementById('export-btn').addEventListener('click', async () => {
+      await doExport();
+      if (App.state.currentView === 'settings') renderSettings();
+    });
     document.getElementById('import-btn').addEventListener('click', () => {
       document.getElementById('import-file-input').click();
     });
@@ -1158,18 +1245,95 @@ const UI = (() => {
     }));
   }
 
+  const BACKUP_REMINDER_INTERVAL = 7 * 24 * 60 * 60 * 1000;
+  let backupReminderShown = false;
+
   async function doExport() {
-    const data = await AttendanceDB.exportAllData();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `attendance-backup-${DateUtils.todayStr()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toast('Backup saved. Keep it somewhere you won\'t lose your phone.');
+    let url = null;
+    try {
+      const data = await AttendanceDB.exportAllData();
+      const backedUpAt = new Date().toISOString();
+      data.settings = {
+        ...data.settings,
+        lastBackupAt: backedUpAt,
+        backupReminderStartedAt: backedUpAt,
+        backupReminderSnoozedUntil: null,
+        marksSinceBackup: 0
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `myattendance-backup-${DateUtils.todayStr()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await AttendanceDB.updateSettings({
+        lastBackupAt: backedUpAt,
+        backupReminderStartedAt: backedUpAt,
+        backupReminderSnoozedUntil: null,
+        marksSinceBackup: 0
+      });
+      await App.loadAll();
+      backupReminderShown = false;
+      toast('Backup downloaded successfully.');
+      return true;
+    } catch (err) {
+      toast(err.message || 'Could not create the backup. Please try again.');
+      return false;
+    } finally {
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  async function checkBackupReminder() {
+    const settings = App.state.settings;
+    if (!settings || backupReminderShown || document.getElementById('backup-reminder')) return;
+    if (document.getElementById('name-onboard-root')?.childElementCount) return;
+    if (modalRoot().childElementCount) return;
+
+    if (!settings.backupReminderStartedAt) {
+      const startedAt = new Date().toISOString();
+      await AttendanceDB.updateSettings({ backupReminderStartedAt: startedAt });
+      await App.loadAll();
+      return;
+    }
+
+    const now = Date.now();
+    const snoozedUntil = settings.backupReminderSnoozedUntil
+      ? Date.parse(settings.backupReminderSnoozedUntil)
+      : NaN;
+    const reminderAnchor = Date.parse(settings.lastBackupAt || settings.backupReminderStartedAt);
+    const dueAt = Number.isFinite(snoozedUntil)
+      ? snoozedUntil
+      : reminderAnchor + BACKUP_REMINDER_INTERVAL;
+    if (!Number.isFinite(dueAt) || now < dueAt) return;
+
+    backupReminderShown = true;
+    openModal(`
+      <div id="backup-reminder">
+        <p class="confirm-text">${settings.lastBackupAt
+          ? 'It has been seven days since your last backup.'
+          : 'You have been using Myattendance for seven days without a backup.'}</p>
+        <p class="detail-note">Your data stays on this device. Export a backup file so you can restore it if you change or lose your device.</p>
+        <div class="backup-reminder-actions">
+          <button type="button" class="btn btn-primary full-width" id="backup-reminder-now">${Icons.download}<span>Back up now</span></button>
+          <button type="button" class="btn btn-secondary full-width" id="backup-reminder-later">Remind me in 7 days</button>
+        </div>
+      </div>
+    `, { title: 'A quick backup reminder' });
+
+    document.getElementById('backup-reminder-now').addEventListener('click', async (event) => {
+      event.currentTarget.disabled = true;
+      if (await doExport()) closeModal();
+      else event.currentTarget.disabled = false;
+    });
+    document.getElementById('backup-reminder-later').addEventListener('click', async () => {
+      const nextReminderAt = new Date(Date.now() + BACKUP_REMINDER_INTERVAL).toISOString();
+      await AttendanceDB.updateSettings({ backupReminderSnoozedUntil: nextReminderAt });
+      await App.loadAll();
+      closeModal();
+    });
   }
 
   /** Multi-file portal screenshot import → analyze → confirm → apply (append). */
@@ -1186,8 +1350,8 @@ const UI = (() => {
       <div class="ss-progress ss-progress-card">
         <div class="neon-spinner-wrap">
           <div class="neon-spinner" aria-hidden="true"></div>
-          <p class="neon-spinner-title">Reading your portal, babe…</p>
-          <p class="neon-spinner-sub" id="ss-status">I am staring at every green and red cell so you do not have to. Hold tight.</p>
+          <p class="neon-spinner-title">Reading your attendance screenshot</p>
+          <p class="neon-spinner-sub" id="ss-status">Checking the calendar and attendance marks.</p>
         </div>
         <div class="ss-bar"><div class="ss-bar-fill" id="ss-bar-fill" style="width:8%"></div></div>
       </div>
@@ -1263,12 +1427,12 @@ const UI = (() => {
         <p class="${verifyCls}">${p.verifyMessage || ''}</p>
         ${p.mismatch ? `<p class="detail-note ss-warn">Tip: full-screen calendar, no crop, good light — then re-upload.</p>` : ''}
         <label class="switch-row ss-include"><span>Include this screenshot${p.mismatch ? ' anyway' : ''}</span>
-          <input type="checkbox" class="ss-use" ${p.mismatch ? '' : 'checked'}></label>
+          <input type="checkbox" class="ss-use" ${p.verified ? 'checked' : ''}></label>
       </div>`;
     }).join('');
 
     openModal(`
-      <p class="detail-note" style="margin-bottom:12px">Green = present, red = absent. White / holiday / weekly off ignored. Footer Present/Absent numbers verify the count.</p>
+      <p class="detail-note" style="margin-bottom:12px">Green = present, red = absent. White / holiday / weekly off ignored. Review every screenshot; only results verified against portal totals are selected by default.</p>
       ${failOnes.length ? `<p class="detail-note ss-warn">${failOnes.length} file(s) failed and were skipped.</p>` : ''}
       <div class="ss-cards">${cards}</div>
       <button class="btn btn-primary full-width" id="ss-apply">Apply to calendar</button>
@@ -1385,6 +1549,7 @@ const UI = (() => {
       navigate('dashboard');
       refreshSideMenu();
       if (typeof Installer === 'undefined' || Installer.isStandalone()) maybeAskName();
+      await checkBackupReminder();
     } catch (err) {
       toast(err.message || 'Import failed. Check the file and try again.');
     }
@@ -1415,8 +1580,8 @@ const UI = (() => {
     if (vibeEl) {
       vibeEl.textContent = s.userBio?.trim()
         || (name
-          ? 'Your attendance ride-or-die. I get jealous of empty seats.'
-          : 'Tell me your name — I cannot flirt with a blank profile.');
+          ? 'Your study partner for keeping attendance organized.'
+          : 'Add your name to personalize your attendance dashboard.');
     }
     if (metaEl) {
       const bits = [];
@@ -1453,8 +1618,8 @@ const UI = (() => {
         <label>Reg number (optional)
           <input name="userRegNo" maxlength="40" value="${escapeHtml(s.userRegNo || '')}" placeholder="e.g. CS-20261908">
         </label>
-        <label>A line only we know (optional)
-          <textarea name="userBio" maxlength="160" placeholder="Something soft, chaotic, or unhinged — your call">${escapeHtml(s.userBio || '')}</textarea>
+        <label>Profile note (optional)
+          <textarea name="userBio" maxlength="160" placeholder="Add a short note">${escapeHtml(s.userBio || '')}</textarea>
         </label>
         <button type="submit" class="btn btn-primary full-width">Save us</button>
       </form>
@@ -1464,7 +1629,7 @@ const UI = (() => {
       const fd = new FormData(e.target);
       const userName = String(fd.get('userName') || '').trim();
       if (userName.length < 2) {
-        toast('I need a name (2+ characters). I am not dating a blank field.');
+        toast('Please enter a name with at least 2 characters.');
         return;
       }
       await AttendanceDB.updateSettings({
@@ -1476,7 +1641,7 @@ const UI = (() => {
       await App.loadAll();
       closeModal();
       refreshSideMenu();
-      toast(`Got it, ${userName.split(/\s+/)[0]}. I am keeping this.`);
+      toast('Profile saved.');
       if (App.state.currentView === 'dashboard') renderDashboard();
     });
   }
@@ -1489,11 +1654,11 @@ const UI = (() => {
     root.innerHTML = `
       <div class="name-onboard">
         <div class="name-onboard-card">
-          <h2>Before we get attached…</h2>
-          <p>I am the one who will track every class, every bunk, every comeback. I need your <strong>name</strong> to continue — it&rsquo;s required. Everything else is optional.</p>
+          <h2>Let’s set up your profile</h2>
+          <p>Your <strong>name</strong> is required to personalize the app. Everything else is optional.</p>
           <form id="name-onboard-form">
             <input name="userName" required minlength="2" maxlength="60" autocomplete="name" placeholder="Your name">
-            <button type="submit" class="btn btn-primary full-width">I am yours — remember me</button>
+            <button type="submit" class="btn btn-primary full-width">Save my name</button>
           </form>
         </div>
       </div>`;
@@ -1509,8 +1674,9 @@ const UI = (() => {
       await App.loadAll();
       root.innerHTML = '';
       refreshSideMenu();
-      toast(`Damn, ${userName.split(/\s+/)[0]} — we are official now.`);
+      toast('Your profile is ready.');
       if (App.state.currentView === 'dashboard') renderDashboard();
+      checkBackupReminder();
     });
   }
 
@@ -1538,6 +1704,7 @@ const UI = (() => {
 
   return {
     navigate, render, applyTheme, toast, openModal, closeModal, VIEWS,
-    repositionNavIndicator, initChrome, refreshSideMenu, openSideMenu, closeSideMenu
+    repositionNavIndicator, initChrome, refreshSideMenu, openSideMenu, closeSideMenu,
+    checkBackupReminder
   };
 })();

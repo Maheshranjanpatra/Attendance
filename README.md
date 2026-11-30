@@ -1,8 +1,9 @@
-# Hazri — Offline-First Attendance PWA
+# Myattendance — Offline-First Attendance PWA
 
-A mobile-first, fully offline student attendance tracker. Vanilla JS, no
-build step, no external CDN dependencies — everything needed to run is in
-this folder.
+A mobile-first, offline-first student attendance tracker. Vanilla JS, no
+build step. The app shell and data work offline; screenshot OCR loads
+Tesseract.js from a CDN when first used and therefore needs a network
+connection unless the browser has already cached it.
 
 ## Run it locally
 
@@ -31,7 +32,7 @@ UI (ui.js)  →  App state/actions (app.js)  →  AttendanceEngine (engine.js, p
   Every formula is commented with its derivation. Safe to unit-test with
   plain Node (`require('./js/engine.js')`).
 - **db.js** — the only file that touches IndexedDB. Stores: `subjects`,
-  `attendance`, `holidays`, `timetable`, `settings`. A compound unique index
+  `attendance`, `holidays`, `timetable`, `exams`, `settings`. A compound unique index
   on `(subjectId, date, classTime)` makes duplicate attendance for the same
   class impossible at the storage layer.
 - **app.js** — date utilities (device-local clock only, never hardcoded) and
@@ -63,12 +64,17 @@ decimals.
 - `holidays`: id, date, name, notes
 - `timetable`: id, subjectId, dayOfWeek (0–6), time — drives "Today's Classes"
 - `settings`: defaultTarget, odCountsAsPresent, theme, academicYearStartMonth,
-  semesters[], notificationsEnabled
+  semesters[], profile and backup-reminder timestamps
 
 ## Backup / restore
 
-Settings → **Export Backup** downloads `attendance-backup-YYYY-MM-DD.json`
-(all stores: subjects, attendance, holidays, timetable, settings).
+Settings → **Export Backup** downloads `myattendance-backup-YYYY-MM-DD.json`
+(all stores: subjects, attendance, holidays, timetable, exams, and settings).
+
+Myattendance displays an in-app reminder after seven days without an export,
+then repeats every seven days until a backup is downloaded. **Remind me in
+7 days** snoozes the next reminder. The reminder appears when the app is open;
+the browser cannot schedule an offline notification while the app is closed.
 
 Settings → **Import Backup** reads a `.json` file you pick, then asks
 which mode to apply it in:
@@ -102,18 +108,23 @@ policy URL (the app collects nothing — see below — so this is a short doc).
 
 ## Privacy
 
-No account, no login, no network calls anywhere in the core app. Everything
-is stored in IndexedDB on-device. Nothing is transmitted unless a future
-version explicitly adds optional cloud sync.
+No account or login is required. Attendance data is stored in IndexedDB on
+the device. The optional screenshot OCR downloads Tesseract.js from a CDN;
+the screenshot itself is processed locally and is not uploaded.
 
 ## Known simplification / next steps
 
 - "Today's Classes" is driven by the per-subject weekly schedule you set in
   the subject editor (day + time). Timetable import from a file isn't built
   yet (listed in Future Expansion).
-- Notification scheduling architecture is stubbed via `settings.notificationsEnabled`
-  but no actual Notification/Background Sync API calls are wired up yet —
-  intentionally, per the "prepare architecture, don't fake it" instruction.
+- Backup reminders are in-app and are checked when the app is opened or
+  returned to the foreground; system/background notifications are not used.
+- The dashboard can mark every subject's slots for today as Present in one
+  action. Existing statuses are overwritten; a date marked as a holiday must
+  be cleared before attendance can be recorded.
+- Upcoming pending exams appear on the dashboard and link to their calendar day.
+- OCR imports are checked against portal totals when both totals can be read.
+  Unverified results require manual review and are not selected automatically.
 - CSV/PDF export are not implemented; `exportAllData()` in db.js already
   returns the full structured dataset a CSV/PDF generator would consume.
 
@@ -126,12 +137,11 @@ small pop/bounce on the icon + label whenever a tab is tapped (see
 
 ## Classes conducted vs attended
 
-Dashboard has a "Classes conducted vs attended" section at the bottom
-listing each subject's raw `attended / conducted` counts (respecting the
-OD-counts-as-present setting), separate from the percentage/target view
-higher up the page.
+The Statistics view lists each subject's raw `attended / conducted` counts
+(respecting the OD-counts-as-present setting), separate from the
+percentage/target view.
 
-## v20 changes
+## v21 changes
 
 - **Mandatory install gate** (`js/install.js`): in a normal browser tab a
   full-screen, non-dismissable card asks the user to install the app (native
@@ -144,4 +154,6 @@ higher up the page.
 - **Fixes**: wrap-around semesters picking the wrong year; merge-import
   aborting on duplicate holidays / class slots; unescaped names in forms,
   toasts and stats; first-install forced reload; invalid default-target input.
-- Renamed to **Hazri**.
+- Added dashboard-wide attendance marking, upcoming exam reminders, and
+  recurring backup reminders.
+- App branding is **Myattendance**.

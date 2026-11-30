@@ -237,6 +237,8 @@ const AttendanceDB = (() => {
     userBio: '',
     // Backup hygiene
     lastBackupAt: null,
+    backupReminderStartedAt: null,
+    backupReminderSnoozedUntil: null,
     marksSinceBackup: 0
   };
 
@@ -279,7 +281,7 @@ const AttendanceDB = (() => {
     ]);
     return {
       meta: {
-        app: 'Attendance Tracker',
+        app: 'Myattendance',
         exportedAt: new Date().toISOString(),
         version: DB_VERSION
       },
@@ -369,6 +371,8 @@ const AttendanceDB = (() => {
         delete cleaned.unlockedAt;
         delete cleaned.unlockedOrderId;
         if (cleaned.lastBackupAt === undefined) cleaned.lastBackupAt = null;
+        if (cleaned.backupReminderStartedAt === undefined) cleaned.backupReminderStartedAt = null;
+        if (cleaned.backupReminderSnoozedUntil === undefined) cleaned.backupReminderSnoozedUntil = null;
         if (cleaned.marksSinceBackup === undefined) cleaned.marksSinceBackup = 0;
         await reqToPromise(stores.settings.put(cleaned));
       }
