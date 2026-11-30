@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6366f1">
+<meta name="description" content="Hazri — offline-first attendance tracker for students: bunk calculator, calendar, exams and semester statistics.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hazri">
+<title>Hazri — Attendance Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header class="app-topbar" id="app-topbar">
+    <button type="button" class="menu-btn" id="open-side-menu" aria-label="Open menu">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/></svg>
+    </button>
+    <span class="topbar-brand">Hazri</span>
+  </header>
+
+  <div class="side-menu-overlay" id="side-menu-overlay"></div>
+  <aside class="side-menu" id="side-menu" aria-hidden="true">
+    <div class="side-menu-inner">
+      <div class="side-profile stagger" data-stagger="1">
+        <div class="side-avatar" id="side-avatar">?</div>
+        <h3 class="side-name" id="side-name">Hey you</h3>
+        <p class="side-vibe" id="side-vibe">Your attendance ride-or-die</p>
+        <p class="side-meta" id="side-meta"></p>
+      </div>
+      <div class="side-divider stagger" data-stagger="2"></div>
+      <button type="button" class="side-link stagger" data-stagger="3" id="side-edit-profile">
+        <span class="side-link-icon" data-icon="edit"></span> Edit profile
+      </button>
+      <button type="button" class="side-link stagger" data-stagger="3" id="side-import-portal">
+        <span class="side-link-icon" data-icon="upload"></span> Import from Self Attendance
+      </button>
+      <input type="file" id="screenshot-file-input" accept="image/*" multiple hidden>
+      <button type="button" class="side-link stagger" data-stagger="4" id="side-goto-settings">
+        <span class="side-link-icon" data-icon="settings"></span> Settings
+      </button>
+      <p class="side-footer-note stagger" data-stagger="4">I&rsquo;m not leaving. Your % is my personality now.</p>
+    </div>
+  </aside>
+
+  <main id="view-root" class="view-root" aria-live="polite"></main>
+
+  <div class="nav-wrapper" id="nav-wrapper">
+    <nav class="bottom-nav" id="bottom-nav">
+      <div class="nav-cutout" id="nav-cutout"><div class="nav-indicator-orb"></div></div>
+      <button class="nav-btn active" data-view="dashboard" type="button">
+        <span class="nav-icon" data-icon="home"></span>
+        <span class="nav-label">Home</span>
+      </button>
+      <button class="nav-btn" data-view="calendar" type="button">
+        <span class="nav-icon" data-icon="calendar"></span>
+        <span class="nav-label">Calendar</span>
+      </button>
+      <button class="nav-btn" data-view="statistics" type="button">
+        <span class="nav-icon" data-icon="chart"></span>
+        <span class="nav-label">Stats</span>
+      </button>
+      <button class="nav-btn" data-view="subjects" type="button">
+        <span class="nav-icon" data-icon="book"></span>
+        <span class="nav-label">Subjects</span>
+      </button>
+      <button class="nav-btn" data-view="settings" type="button">
+        <span class="nav-icon" data-icon="settings"></span>
+        <span class="nav-label">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <div id="name-onboard-root"></div>
+  <div id="install-gate-root"></div>
+
+  <script src="js/install.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/screenshot-import.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    (async function boot() {
+      // Paint nav icons from the inline SVG set (no external icon fonts).
+      document.querySelectorAll('.nav-icon, .side-link-icon[data-icon]').forEach(span => {
+        const key = span.dataset.icon;
+        span.innerHTML = Icons[key] || '';
+      });
+
+      await AttendanceDB.open();
+      await App.loadAll();
+      UI.applyTheme();
+      UI.initChrome();
+      await UI.navigate('dashboard', { animateNav: false });
+      window.addEventListener('resize', () => UI.repositionNavIndicator(false));
+
+      document.getElementById('bottom-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('.nav-btn');
+        if (btn) UI.navigate(btn.dataset.view);
+      });
+
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.register('service-worker.js');
+          setupAppUpdateUI(reg);
+        } catch (err) {
+          console.warn('Service worker registration failed', err);
+        }
+      }
+    })();
+
+    /** Show "Update available" when a new SW is waiting; Update = hard refresh. */
+    function setupAppUpdateUI(reg) {
+      function showUpdateBanner(worker) {
+        if (document.getElementById('app-update-banner')) return;
+        const bar = document.createElement('div');
+        bar.id = 'app-update-banner';
+        bar.innerHTML = `
+          <span>App update ready</span>
+          <button type="button" id="app-update-btn">Update</button>
+          <button type="button" id="app-update-later" class="app-update-later">Later</button>
+        `;
+        document.body.appendChild(bar);
+        document.getElementById('app-update-btn').onclick = () => {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+          // skipWaiting already in install; force activate + reload
+          if (worker.state === 'installed') {
+            // ask waiting worker to activate
+          }
+          window.location.reload(true);
+        };
+        document.getElementById('app-update-later').onclick = () => bar.remove();
+        // Auto-refresh after 3 minutes if user ignores
+        setTimeout(() => {
+          if (document.getElementById('app-update-banner')) {
+            window.location.reload(true);
+          }
+        }, 3 * 60 * 1000);
+      }
+
+      if (reg.waiting) showUpdateBanner(reg.waiting);
+
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          // New SW installed and an older one is controlling this page → update available
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner(nw);
+          }
+        });
+      });
+
+      // When SW takes control after skipWaiting, reload once
+      // (Skip on the very first install: there was no old controller, so nothing to refresh.)
+      let refreshing = false;
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) return;
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      // Periodic check when user returns online / focuses app
+      const check = () => { try { reg.update(); } catch (_) {} };
+      window.addEventListener('online', check);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') check();
+      });
+      setInterval(check, 15 * 60 * 1000);
+    }
+  </script>
+  <style>
+    #app-update-banner {
+      position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+      z-index: 9999; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: 14px;
+      background: #1e1b4b; color: #e0e7ff; font-size: 14px; font-weight: 600;
+      box-shadow: 0 8px 28px rgba(0,0,0,.35);
+    }
+    #app-update-banner span { flex: 1; min-width: 120px; }
+    #app-update-btn {
+      border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700;
+      background: #6366f1; color: #fff; cursor: pointer;
+    }
+    #app-update-later {
+      border: 0; background: transparent; color: #a5b4fc; font-weight: 600; cursor: pointer; padding: 8px;
+    }
+  </style>
+</body>
+</html>
