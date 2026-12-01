@@ -151,7 +151,7 @@
         if (document.getElementById('notif-update-card') || document.getElementById('app-update-banner')) return;
 
         const body =
-          'We\'ve improved the app and added new features. Update now for the latest experience. Your attendance records stay on this device.';
+          'Fresh features and fixes are ready. Takes under a second — your attendance data stays on this device.';
 
         if (window.UI && typeof UI.showUpdateCard === 'function') {
           UI.showUpdateCard({
@@ -166,11 +166,11 @@
         const wrap = document.createElement('div');
         wrap.id = 'app-update-banner';
         wrap.className = 'notif-update-backdrop show';
-        wrap.innerHTML = `<div class="notif-update-card">
+        wrap.innerHTML = `<div class="notif-update-card neon-update">
           <div class="notif-update-icon">↑</div>
           <h3 class="notif-update-title">A new version is available!</h3>
           <p class="notif-update-body">${body}</p>
-          <button type="button" class="btn btn-primary full-width" id="app-update-btn">Update now</button>
+          <button type="button" class="notif-update-btn" id="app-update-btn">Update now</button>
         </div>`;
         document.body.appendChild(wrap);
         document.getElementById('app-update-btn').onclick = () => activateWaitingWorker(worker);

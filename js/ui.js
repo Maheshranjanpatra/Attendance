@@ -94,19 +94,20 @@ const UI = (() => {
 
   function showUpdateCard({ title, body, buttonLabel, onConfirm }) {
     if (document.getElementById('notif-update-card')) return;
+    const defaultBody = 'Fresh features and fixes are ready. Takes under a second — your attendance data stays on this device.';
     const wrap = el(`<div class="notif-update-backdrop" id="notif-update-card">
-      <div class="notif-update-card" role="dialog" aria-modal="true">
+      <div class="notif-update-card neon-update" role="dialog" aria-modal="true">
         <div class="notif-update-icon">${Icons.download || Icons.bell || ''}</div>
-        <h3 class="notif-update-title">${escapeHtml(title || 'Update available')}</h3>
-        <p class="notif-update-body">${escapeHtml(body || 'A newer version is ready. Update to get the latest fixes.')}</p>
-        <button type="button" class="btn btn-primary full-width" id="notif-update-btn">${escapeHtml(buttonLabel || 'Update now')}</button>
+        <h3 class="notif-update-title">${escapeHtml(title || 'A new version is available!')}</h3>
+        <p class="notif-update-body">${escapeHtml(body || defaultBody)}</p>
+        <button type="button" class="notif-update-btn" id="notif-update-btn">${escapeHtml(buttonLabel || 'Update now')}</button>
       </div>
     </div>`);
     document.body.appendChild(wrap);
     requestAnimationFrame(() => wrap.classList.add('show'));
     wrap.querySelector('#notif-update-btn').onclick = () => {
       wrap.classList.remove('show');
-      setTimeout(() => wrap.remove(), 250);
+      setTimeout(() => wrap.remove(), 280);
       if (onConfirm) onConfirm();
     };
   }
