@@ -61,19 +61,54 @@ const UI = (() => {
   }
 
   function toast(message, opts = {}) {
-    const node = el(`<div class="toast">
-      <span>${escapeHtml(message)}</span>
-      ${opts.actionLabel ? `<button class="toast-action">${opts.actionLabel}</button>` : ''}
+    const style = opts.style || 'pill'; // pill | utility
+    if (style === 'utility') {
+      const node = el(`<div class="notif-utility" role="status">
+        <span class="notif-utility-icon" aria-hidden="true">${Icons.bell || ''}</span>
+        <div class="notif-utility-text">
+          <strong>${escapeHtml(opts.title || 'Reminder')}</strong>
+          <span>${escapeHtml(message)}</span>
+        </div>
+      </div>`);
+      toastRoot().appendChild(node);
+      requestAnimationFrame(() => node.classList.add('show'));
+      setTimeout(() => { node.classList.remove('show'); setTimeout(() => node.remove(), 320); }, opts.duration || 4500);
+      return;
+    }
+    // Style 2 — bottom pill
+    const node = el(`<div class="notif-pill" role="status">
+      <span class="notif-pill-dot" aria-hidden="true"></span>
+      <span class="notif-pill-text">${escapeHtml(message)}</span>
+      ${opts.actionLabel ? `<button type="button" class="notif-pill-action">${escapeHtml(opts.actionLabel)}</button>` : ''}
     </div>`);
     if (opts.actionLabel && opts.onAction) {
-      node.querySelector('.toast-action').addEventListener('click', () => {
+      node.querySelector('.notif-pill-action').addEventListener('click', () => {
         opts.onAction();
         node.remove();
       });
     }
     toastRoot().appendChild(node);
-    setTimeout(() => node.classList.add('show'), 10);
-    setTimeout(() => { node.classList.remove('show'); setTimeout(() => node.remove(), 250); }, opts.duration || 4000);
+    requestAnimationFrame(() => node.classList.add('show'));
+    setTimeout(() => { node.classList.remove('show'); setTimeout(() => node.remove(), 280); }, opts.duration || 3500);
+  }
+
+  function showUpdateCard({ title, body, buttonLabel, onConfirm }) {
+    if (document.getElementById('notif-update-card')) return;
+    const wrap = el(`<div class="notif-update-backdrop" id="notif-update-card">
+      <div class="notif-update-card" role="dialog" aria-modal="true">
+        <div class="notif-update-icon">${Icons.download || Icons.bell || ''}</div>
+        <h3 class="notif-update-title">${escapeHtml(title || 'Update available')}</h3>
+        <p class="notif-update-body">${escapeHtml(body || 'A newer version is ready. Update to get the latest fixes.')}</p>
+        <button type="button" class="btn btn-primary full-width" id="notif-update-btn">${escapeHtml(buttonLabel || 'Update now')}</button>
+      </div>
+    </div>`);
+    document.body.appendChild(wrap);
+    requestAnimationFrame(() => wrap.classList.add('show'));
+    wrap.querySelector('#notif-update-btn').onclick = () => {
+      wrap.classList.remove('show');
+      setTimeout(() => wrap.remove(), 250);
+      if (onConfirm) onConfirm();
+    };
   }
 
   function openModal(innerHtml, { title = '', wide = false } = {}) {
@@ -221,154 +256,149 @@ const UI = (() => {
       }))
     );
     const todayIsHoliday = App.isHoliday(today);
+    const needsMark = !todayIsHoliday && App.todayNeedsPresentMark(today);
+    const allSettled = todayIsHoliday || App.todayAllSettled(today);
+    const actionableCount = todaySlots.filter(s => !s.status || s.status === 'ABSENT').length;
 
-    const classesHtml = App.state.subjects.length === 0
-      ? ''
-      : `
-        <section class="section">
-          <div class="section-title">Today’s classes <span class="section-sub">${todaySlots.length} ${todaySlots.length === 1 ? 'class' : 'classes'}</span></div>
-          <div class="card today-classes-card">
-            <div class="today-class-list">
-              ${todaySlots.map(({ subject, classTime, status }) => `
-                <div class="today-class-row">
-                  <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
-                  <span class="today-class-name">${escapeHtml(subject.name)}</span>
-                  <span class="today-class-time">${classTime === '00:00' ? 'Unscheduled' : escapeHtml(classTime)}</span>
-                  <span class="today-class-status${status ? ` status-${status.toLowerCase()}` : ''}">${status ? statusLabel(status) : 'Not marked'}</span>
-                </div>
-              `).join('')}
-            </div>
-            <button type="button" class="btn btn-primary full-width" id="mark-all-present" ${todayIsHoliday ? 'disabled' : ''}>
-              ${Icons.check}<span>${todayIsHoliday ? 'Today is a holiday' : `Mark all ${todaySlots.length} present`}</span>
-            </button>
-            <p class="detail-note today-classes-note">${todayIsHoliday
-              ? 'Remove the holiday before recording attendance.'
-              : 'Includes every subject. Saved class times are used where available; existing marks will be changed to Present.'}</p>
-          </div>
-        </section>`;
-
-    const upcoming = App.upcomingExams(today);
-    const upcomingHtml = `
-      <section class="section">
-        <div class="section-title">Upcoming exams</div>
-        <div class="card upcoming-exams-card">
-          ${upcoming.length ? `
-            <div class="upcoming-exam-list">
-              ${upcoming.slice(0, 5).map(exam => {
-                const subject = App.state.subjects.find(s => s.id === exam.subjectId);
-                const dateLabel = exam.date === today
-                  ? 'Today'
-                  : DateUtils.relativeLabel(exam.date);
-                return `<button type="button" class="upcoming-exam-row" data-exam-date="${exam.date}">
-                  <span class="upcoming-exam-date">${escapeHtml(dateLabel)}</span>
-                  <span class="upcoming-exam-detail">
-                    <strong>${escapeHtml(subject?.name || 'Subject')}</strong>
-                    <span>${escapeHtml(exam.title || 'Exam')}</span>
-                  </span>
-                  ${Icons.chevronRight}
-                </button>`;
-              }).join('')}
-            </div>
-            ${upcoming.length > 5 ? `<p class="detail-note upcoming-more">And ${upcoming.length - 5} more on your calendar.</p>` : ''}
-          ` : `<p class="empty-note upcoming-empty">No upcoming exams added yet. Add one in Calendar when you’re ready.</p>`}
-          <button type="button" class="btn btn-secondary full-width" id="upcoming-exams-calendar">${Icons.calendar}<span>Open calendar</span></button>
-        </div>
-      </section>`;
-
-    // Per-subject alerts: any subject with data that is below its own target
+    // Box 1 — attendance alerts (full width)
     const lowSubjects = App.state.subjects
       .map(s => ({ subject: s, st: App.subjectStats(s) }))
       .filter(({ st }) => st.hasData && st.percentage < st.target);
 
-    const alertHtml = lowSubjects.length === 0 ? '' : `
-      <section class="card home-alert" role="status">
-        <div class="home-alert-top">
-          <span class="home-alert-icon">${Icons.alertTriangle}</span>
-          <div>
-            <div class="home-alert-title">${lowSubjects.length === 1 ? 'One subject needs attention' : `${lowSubjects.length} subjects need attention`}</div>
-            <div class="home-alert-sub">Your overall percentage can hide a subject that needs attention. Here’s a quick check-in:</div>
-          </div>
+    const box1 = lowSubjects.length === 0 ? '' : `
+      <section class="home-box home-box-alert" role="status">
+        <div class="home-box-head">
+          <span class="home-box-icon warn">${Icons.alertTriangle}</span>
+          <span class="home-box-title">Attendance shortfall</span>
         </div>
-        <ul class="home-alert-list">
-          ${lowSubjects.map(({ subject, st }) => {
-            const need = st.needed?.reachable && st.needed.classesNeeded > 0
-              ? ` — show up for the next <strong>${st.needed.classesNeeded}</strong> to climb back`
-              : '';
-            return `<li data-goto-subject="${subject.id}">
-              <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
-              <span class="home-alert-name">${escapeHtml(subject.name)}</span>
-              <span class="home-alert-pct">${pct(st.percentage)}</span>
-              <span class="home-alert-vs">vs ${st.target}%</span>${need ? `<span class="home-alert-hint">${need}</span>` : ''}
-            </li>`;
-          }).join('')}
-        </ul>
+        <div class="home-box-alert-body">
+          <div class="home-box-alert-copy">
+            <strong>${lowSubjects.length === 1 ? escapeHtml(lowSubjects[0].subject.name) + ' is below target' : lowSubjects.length + ' subjects need attention'}</strong>
+            <span>Overall can look fine while one course slips — quick check-in.</span>
+          </div>
+          <div class="home-box-alert-num">${lowSubjects.length}</div>
+        </div>
       </section>`;
 
-    const subjectsHtml = App.state.subjects.length === 0
-      ? `      <div class="empty-note">No subjects yet. Add your first course in Subjects to start tracking attendance.</div>`
-      : App.state.subjects.map(s => {
-          const st = App.subjectStats(s);
-          return `<div class="subject-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
-            <span class="subject-dot"></span>
-            <span class="subject-name">${escapeHtml(s.name)}</span>
-            <span class="subject-pct">${st.hasData ? pct(st.percentage) : '—'}</span>
-            ${severityBadge(st.severity, 'sm')}
-          </div>`;
-        }).join('');
-
-    viewRoot().innerHTML = `
-      <header class="page-header">
-        <p class="greeting">${greeting()}</p>
-        <h1>${App.state.subjects.length ? 'Your attendance, at a glance' : 'Let’s get started'}</h1>
-        <p class="detail-note" style="margin-top:6px">${partnerLine()}</p>
-      </header>
-
-      ${alertHtml}
-      ${classesHtml}
-      ${upcomingHtml}
-
-      <section class="card overall-card">
-        <div class="overall-top">
-          ${circularIndicator(overall.hasData ? overall.percentage : 0, 92, overall.severity?.level)}
-          <div class="overall-meta">
-            <div class="overall-label">Semester vibe check <span class="section-sub">${overall.rangeLabel || ''}</span></div>
-            <div class="overall-target">Aiming for ${AttendanceEngine.round(overall.target, 1)}%</div>
-            ${severityBadge(overall.severity)}
+    // Box 2 — semester check (full width)
+    const box2 = `
+      <section class="home-box home-box-semester">
+        <div class="home-sem-left">
+          ${circularIndicator(overall.hasData ? overall.percentage : 0, 72, overall.severity?.level)}
+          <div class="home-sem-meta">
+            <strong>Semester check</strong>
+            <span>${escapeHtml(overall.rangeLabel || 'All time')} · aim ${AttendanceEngine.round(overall.target, 1)}%</span>
           </div>
         </div>
-      </section>
+        <div class="home-sem-right">${severityBadge(overall.severity, 'sm')}</div>
+      </section>`;
 
-      <section class="section">
-        <div class="section-title">Your subjects</div>
-        <div class="card subject-list">${subjectsHtml}</div>
-      </section>
+    // Box 3 — today's classes (square)
+    const todayPreview = todaySlots.slice(0, 3).map(({ subject, classTime, status }) => `
+      <div class="home-today-item">
+        <span class="home-today-sub">${escapeHtml(subject.name)}</span>
+        <strong>${classTime === '00:00' ? 'Anytime' : escapeHtml(classTime)}</strong>
+        <em class="${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</em>
+      </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
+
+    const markBtnLabel = todayIsHoliday
+      ? 'Holiday today'
+      : (allSettled && !needsMark
+          ? 'All marked'
+          : `Mark all present${actionableCount ? ` (${actionableCount})` : ''}`);
+
+    const box3 = `
+      <section class="home-box home-box-square home-box-today">
+        <div class="home-sq-head">
+          <span>Today</span>
+          <span>${todaySlots.length} class${todaySlots.length === 1 ? '' : 'es'}</span>
+        </div>
+        <div class="home-today-list">${todayPreview}</div>
+        <button type="button" class="btn btn-primary full-width home-sq-btn" id="mark-all-present"
+          ${(!needsMark || todayIsHoliday) ? 'disabled' : ''}>
+          ${Icons.check}<span>${markBtnLabel}</span>
+        </button>
+      </section>`;
+
+    // Box 4 — upcoming exams (square)
+    const upcoming = App.upcomingExams(today).slice(0, 3);
+    const examPreview = upcoming.length
+      ? upcoming.map(exam => {
+          const subject = App.state.subjects.find(s => s.id === exam.subjectId);
+          return `<div class="home-exam-chip" style="--accent:${subject?.color || '#6366f1'}">
+            <strong>${escapeHtml(subject?.name || 'Subject')}</strong>
+            <span>${escapeHtml(DateUtils.relativeLabel(exam.date))}</span>
+          </div>`;
+        }).join('')
+      : `<p class="detail-note" style="margin:0">No exams lined up.</p>`;
+
+    const box4 = `
+      <section class="home-box home-box-square home-box-exams">
+        <div class="home-sq-kicker">UPCOMING EXAMS</div>
+        <div class="home-exam-icon">${Icons.flag || Icons.calendar || ''}</div>
+        <div class="home-exam-preview">${examPreview}</div>
+        <button type="button" class="btn btn-secondary full-width home-sq-btn" id="upcoming-exams-calendar">Open calendar</button>
+      </section>`;
+
+    // Box 5 — subjects list (full width)
+    const subjectsHtml = App.state.subjects.length === 0
+      ? `<p class="detail-note" style="margin:0">No subjects yet — add one under Subjects.</p>`
+      : App.state.subjects.map(s => {
+          const st = App.subjectStats(s);
+          return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
+            <span class="subject-dot"></span>
+            <span class="home-subj-name">${escapeHtml(s.name)}</span>
+            <span class="home-subj-pct">${st.hasData ? pct(st.percentage) : '—'}</span>
+          </button>`;
+        }).join('');
+
+    const box5 = `
+      <section class="home-box home-box-subjects">
+        <div class="home-sq-kicker">YOUR SUBJECTS</div>
+        <div class="home-subj-list">${subjectsHtml}</div>
+      </section>`;
+
+    viewRoot().innerHTML = `
+      <header class="page-header home-header">
+        <p class="greeting">${greeting()}</p>
+        <h1>${App.state.subjects.length ? 'Your day, scored' : 'Let’s set this up'}</h1>
+      </header>
+      <div class="home-grid">
+        ${box1}
+        ${box2}
+        <div class="home-grid-pair">
+          ${box3}
+          ${box4}
+        </div>
+        ${box5}
+      </div>
     `;
 
     viewRoot().querySelectorAll('[data-goto-subject]').forEach(row => {
       row.addEventListener('click', () => openSubjectDetail(Number(row.dataset.gotoSubject)));
     });
+
     document.getElementById('mark-all-present')?.addEventListener('click', async (event) => {
       const button = event.currentTarget;
+      if (button.disabled) return;
+      if (!App.todayNeedsPresentMark(today)) {
+        toast('Everything for today is already marked.');
+        return;
+      }
       button.disabled = true;
       try {
         const marked = await App.markAllClassesPresent(today);
-        toast(`${marked} ${marked === 1 ? 'class' : 'classes'} marked present.`);
+        toast(marked ? `${marked} class${marked === 1 ? '' : 'es'} marked present.` : 'Nothing to mark — cancelled classes were left alone.');
         renderDashboard();
       } catch (err) {
         button.disabled = false;
-        toast(err.message || 'Could not mark all classes present.');
+        toast(err.message || 'Could not mark classes present.');
       }
     });
+
     document.getElementById('upcoming-exams-calendar')?.addEventListener('click', () => {
       App.state.calendarCursor = today;
       navigate('calendar');
-    });
-    viewRoot().querySelectorAll('[data-exam-date]').forEach(button => {
-      button.addEventListener('click', () => {
-        const date = button.dataset.examDate;
-        App.state.calendarCursor = date;
-        navigate('calendar').then(() => openDayDetail(date));
-      });
     });
   }
 
@@ -474,10 +504,25 @@ const UI = (() => {
 
         <div class="timetable-editor">
           <div class="section-title" style="margin-top:8px">Weekly schedule <span class="section-sub">optional · powers Today&rsquo;s lineup</span></div>
+          <div class="tt-quick card-inset">
+            <p class="detail-note" style="margin:0 0 8px">Quick fill: pick days + one time for all, then customise rows if needed.</p>
+            <div class="tt-day-chips" id="tt-day-chips">
+              ${DateUtils.DAY_SHORT.map((d, i) => {
+                const on = existingTimetable.some(t => t.dayOfWeek === i);
+                return `<button type="button" class="tt-day-chip ${on ? 'on' : ''}" data-day="${i}">${d}</button>`;
+              }).join('')}
+            </div>
+            <div class="form-row" style="margin-top:8px">
+              <label>Shared time<input type="time" id="tt-shared-time" value="${existingTimetable[0]?.time || '09:00'}"></label>
+              <label style="display:flex;align-items:flex-end">
+                <button type="button" class="btn btn-secondary full-width" id="tt-apply-quick">Apply to selected days</button>
+              </label>
+            </div>
+          </div>
           <div id="timetable-rows">
             ${existingTimetable.map(t => timetableRowHtml(t)).join('')}
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="add-timetable-row">${Icons.plus}<span>Add class time</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" id="add-timetable-row">${Icons.plus}<span>Add custom slot</span></button>
         </div>
 
         <div class="modal-actions">
@@ -499,6 +544,32 @@ const UI = (() => {
       wireTimetableRow(row);
     });
     modalRoot().querySelectorAll('.timetable-row').forEach(wireTimetableRow);
+
+    modalRoot().querySelectorAll('.tt-day-chip').forEach(chip => {
+      chip.addEventListener('click', () => chip.classList.toggle('on'));
+    });
+    document.getElementById('tt-apply-quick')?.addEventListener('click', () => {
+      const time = document.getElementById('tt-shared-time')?.value || '09:00';
+      const days = [...modalRoot().querySelectorAll('.tt-day-chip.on')].map(c => Number(c.dataset.day));
+      if (!days.length) {
+        toast('Select at least one day first.');
+        return;
+      }
+      const container = document.getElementById('timetable-rows');
+      // Replace rows for selected days; keep custom rows for other days
+      const keep = [...container.querySelectorAll('.timetable-row')].filter(row => {
+        const d = Number(row.querySelector('[name="ttDay"]').value);
+        return !days.includes(d);
+      });
+      container.innerHTML = '';
+      keep.forEach(r => container.appendChild(r));
+      days.sort((a, b) => a - b).forEach(day => {
+        const row = el(timetableRowHtml({ dayOfWeek: day, time }));
+        container.appendChild(row);
+        wireTimetableRow(row);
+      });
+      toast(`Scheduled ${days.length} day${days.length === 1 ? '' : 's'} at ${time}.`);
+    });
 
     document.getElementById('cancel-subject').addEventListener('click', closeModal);
     document.getElementById('subject-form').addEventListener('submit', async (e) => {
@@ -1703,7 +1774,7 @@ const UI = (() => {
   }
 
   return {
-    navigate, render, applyTheme, toast, openModal, closeModal, VIEWS,
+    showUpdateCard, navigate, render, applyTheme, toast, openModal, closeModal, VIEWS,
     repositionNavIndicator, initChrome, refreshSideMenu, openSideMenu, closeSideMenu,
     checkBackupReminder
   };

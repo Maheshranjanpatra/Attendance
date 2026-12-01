@@ -295,11 +295,38 @@ const App = (() => {
     const slots = state.subjects.flatMap(subject =>
       slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))
     );
+    let marked = 0;
     for (const { subject, classTime } of slots) {
       const current = recordFor(subject.id, dateStr, classTime);
+      // Never overwrite CANCELLED — those stay cancelled
+      if (current?.status === 'CANCELLED') continue;
       await markAttendance(subject.id, dateStr, classTime, 'PRESENT', current?.notes || '');
+      marked++;
     }
-    return slots.length;
+    return marked;
+  }
+
+  /** true if every non-empty slot is PRESENT, OD, or CANCELLED (nothing left to mark present). */
+  function todayAllSettled(dateStr) {
+    const slots = state.subjects.flatMap(subject =>
+      slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))
+    );
+    if (!slots.length) return true;
+    return slots.every(({ subject, classTime }) => {
+      const st = recordFor(subject.id, dateStr, classTime)?.status || '';
+      return st === 'PRESENT' || st === 'OD' || st === 'CANCELLED';
+    });
+  }
+
+  /** true if at least one slot is unmarked or ABSENT (button should be usable). */
+  function todayNeedsPresentMark(dateStr) {
+    const slots = state.subjects.flatMap(subject =>
+      slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))
+    );
+    return slots.some(({ subject, classTime }) => {
+      const st = recordFor(subject.id, dateStr, classTime)?.status || '';
+      return !st || st === 'ABSENT';
+    });
   }
 
   async function deleteAttendanceRecord(id) {
@@ -393,7 +420,8 @@ const App = (() => {
   return {
     state, loadAll, attendanceFor, subjectStats, recordsForStats, currentSemesterRange,
     isHoliday, timetableForDate, slotsForSubjectDate,
-    recordFor, markAttendance, markAllClassesPresent, deleteAttendanceRecord, undoLastAction,
+    recordFor, markAttendance, markAllClassesPresent, todayAllSettled, todayNeedsPresentMark,
+    deleteAttendanceRecord, undoLastAction,
     setHoliday, removeHolidayByDate,
     examsForDate, pendingExamsForDate, upcomingExams, addExam, removeExam, setExamDone
   };

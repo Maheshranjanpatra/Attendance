@@ -3,8 +3,14 @@
  * Cache-first app shell. All actual attendance data lives in IndexedDB
  * (see db.js), never behind this cache, so it survives cache purges.
  * Bump CACHE_VERSION whenever any shell file changes to force an update.
+ *
+ * Update lifecycle (user-controlled):
+ *  1. New SW installs and precaches SHELL_FILES (stays in "waiting")
+ *  2. Page shows "Update available"
+ *  3. User taps Update → page posts { type: 'SKIP_WAITING' }
+ *  4. This SW activates, claims clients; page reloads on controllerchange
  */
-const CACHE_VERSION = 'myattendance-v21.0';
+const CACHE_VERSION = 'myattendance-v22.0';
 const SHELL_FILES = [
   './',
   './index.html',
@@ -24,11 +30,16 @@ const SHELL_FILES = [
 ];
 
 self.addEventListener('install', (event) => {
+  // Do NOT call skipWaiting() here — wait for the user to accept the update.
   event.waitUntil(
-    caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(SHELL_FILES))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(SHELL_FILES))
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {

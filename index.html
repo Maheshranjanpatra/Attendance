@@ -122,33 +122,58 @@
       }
     })();
 
-    /** Show "Update available" when a new SW is waiting; Update = hard refresh. */
+    /**
+     * User-controlled SW updates:
+     * - New worker installs and waits (no auto skipWaiting)
+     * - Show update card
+     * - On "Update now" → postMessage SKIP_WAITING only
+     * - controllerchange → single reload (IndexedDB data stays)
+     */
     function setupAppUpdateUI(reg) {
+      let refreshing = false;
+      const hadControllerAtStart = !!navigator.serviceWorker.controller;
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // First install has no previous controller — don't bounce the page.
+        if (!hadControllerAtStart) return;
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      function activateWaitingWorker(worker) {
+        if (!worker) return;
+        // Tell waiting SW to activate; reload happens on controllerchange.
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
+
       function showUpdateBanner(worker) {
-        if (document.getElementById('app-update-banner')) return;
-        const bar = document.createElement('div');
-        bar.id = 'app-update-banner';
-        bar.innerHTML = `
-          <span>App update ready</span>
-          <button type="button" id="app-update-btn">Update</button>
-          <button type="button" id="app-update-later" class="app-update-later">Later</button>
-        `;
-        document.body.appendChild(bar);
-        document.getElementById('app-update-btn').onclick = () => {
-          worker.postMessage({ type: 'SKIP_WAITING' });
-          // skipWaiting already in install; force activate + reload
-          if (worker.state === 'installed') {
-            // ask waiting worker to activate
-          }
-          window.location.reload(true);
-        };
-        document.getElementById('app-update-later').onclick = () => bar.remove();
-        // Auto-refresh after 3 minutes if user ignores
-        setTimeout(() => {
-          if (document.getElementById('app-update-banner')) {
-            window.location.reload(true);
-          }
-        }, 3 * 60 * 1000);
+        if (document.getElementById('notif-update-card') || document.getElementById('app-update-banner')) return;
+
+        const body =
+          'We\'ve improved the app and added new features. Update now for the latest experience. Your attendance records stay on this device.';
+
+        if (window.UI && typeof UI.showUpdateCard === 'function') {
+          UI.showUpdateCard({
+            title: 'A new version is available!',
+            body,
+            buttonLabel: 'Update now',
+            onConfirm: () => activateWaitingWorker(worker)
+          });
+          return;
+        }
+
+        const wrap = document.createElement('div');
+        wrap.id = 'app-update-banner';
+        wrap.className = 'notif-update-backdrop show';
+        wrap.innerHTML = `<div class="notif-update-card">
+          <div class="notif-update-icon">↑</div>
+          <h3 class="notif-update-title">A new version is available!</h3>
+          <p class="notif-update-body">${body}</p>
+          <button type="button" class="btn btn-primary full-width" id="app-update-btn">Update now</button>
+        </div>`;
+        document.body.appendChild(wrap);
+        document.getElementById('app-update-btn').onclick = () => activateWaitingWorker(worker);
       }
 
       if (reg.waiting) showUpdateBanner(reg.waiting);
@@ -157,27 +182,17 @@
         const nw = reg.installing;
         if (!nw) return;
         nw.addEventListener('statechange', () => {
-          // New SW installed and an older one is controlling this page → update available
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
             showUpdateBanner(nw);
           }
         });
       });
 
-      // When SW takes control after skipWaiting, reload once
-      // (Skip on the very first install: there was no old controller, so nothing to refresh.)
-      let refreshing = false;
-      const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController) return;
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
-      });
-
-      // Periodic check when user returns online / focuses app
+      // Check on open, when back online, when app returns to foreground, and periodically.
       const check = () => { try { reg.update(); } catch (_) {} };
+      check();
       window.addEventListener('online', check);
+      window.addEventListener('focus', check);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
