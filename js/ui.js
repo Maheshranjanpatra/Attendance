@@ -293,34 +293,29 @@ const UI = (() => {
         <div class="home-sem-right">${severityBadge(overall.severity, 'sm')}</div>
       </section>`;
 
-    // Box 3 — today's classes (square)
-    const todayPreview = todaySlots.slice(0, 3).map(({ subject, classTime, status }) => `
-      <div class="home-today-item">
-        <span class="home-today-sub">${escapeHtml(subject.name)}</span>
-        <strong>${classTime === '00:00' ? 'Anytime' : escapeHtml(classTime)}</strong>
-        <em class="${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</em>
-      </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
-
-    const markBtnLabel = todayIsHoliday
-      ? 'Holiday today'
-      : (allSettled && !needsMark
-          ? 'All marked'
-          : `Mark all present${actionableCount ? ` (${actionableCount})` : ''}`);
+    // Box 3 — your subjects (left square in pair)
+    const subjectsHtml = App.state.subjects.length === 0
+      ? `<p class="detail-note" style="margin:0">No subjects yet.</p>`
+      : App.state.subjects.slice(0, 4).map(s => {
+          const st = App.subjectStats(s);
+          return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
+            <span class="subject-dot"></span>
+            <span class="home-subj-name">${escapeHtml(s.name)}</span>
+            <span class="home-subj-pct">${st.hasData ? pct(st.percentage) : '—'}</span>
+          </button>`;
+        }).join('');
 
     const box3 = `
-      <section class="home-box home-box-square home-box-today">
+      <section class="home-box home-box-square home-box-subjects">
         <div class="home-sq-head">
-          <span>Today</span>
-          <span>${todaySlots.length} class${todaySlots.length === 1 ? '' : 'es'}</span>
+          <span>Subjects</span>
+          <span>${App.state.subjects.length}</span>
         </div>
-        <div class="home-today-list">${todayPreview}</div>
-        <button type="button" class="btn btn-primary full-width home-sq-btn" id="mark-all-present"
-          ${(!needsMark || todayIsHoliday) ? 'disabled' : ''}>
-          ${Icons.check}<span>${markBtnLabel}</span>
-        </button>
+        <div class="home-subj-list home-sq-scroll">${subjectsHtml}</div>
+        <button type="button" class="btn btn-secondary full-width home-sq-btn" id="home-goto-subjects">All subjects</button>
       </section>`;
 
-    // Box 4 — upcoming exams (square)
+    // Box 4 — upcoming exams (right square)
     const upcoming = App.upcomingExams(today).slice(0, 3);
     const examPreview = upcoming.length
       ? upcoming.map(exam => {
@@ -336,26 +331,36 @@ const UI = (() => {
       <section class="home-box home-box-square home-box-exams">
         <div class="home-sq-kicker">UPCOMING EXAMS</div>
         <div class="home-exam-icon">${Icons.flag || Icons.calendar || ''}</div>
-        <div class="home-exam-preview">${examPreview}</div>
+        <div class="home-exam-preview home-sq-scroll">${examPreview}</div>
         <button type="button" class="btn btn-secondary full-width home-sq-btn" id="upcoming-exams-calendar">Open calendar</button>
       </section>`;
 
-    // Box 5 — subjects list (full width)
-    const subjectsHtml = App.state.subjects.length === 0
-      ? `<p class="detail-note" style="margin:0">No subjects yet — add one under Subjects.</p>`
-      : App.state.subjects.map(s => {
-          const st = App.subjectStats(s);
-          return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
-            <span class="subject-dot"></span>
-            <span class="home-subj-name">${escapeHtml(s.name)}</span>
-            <span class="home-subj-pct">${st.hasData ? pct(st.percentage) : '—'}</span>
-          </button>`;
-        }).join('');
+    // Box 5 — today's classes (full width) + mark-all button
+    const todayPreview = todaySlots.map(({ subject, classTime, status }) => `
+      <div class="home-today-row">
+        <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
+        <span class="home-today-name">${escapeHtml(subject.name)}</span>
+        <span class="home-today-time">${classTime === '00:00' ? '—' : escapeHtml(classTime)}</span>
+        <span class="home-today-st ${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</span>
+      </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
+
+    const markBtnLabel = todayIsHoliday
+      ? 'Holiday today'
+      : (allSettled && !needsMark
+          ? 'All marked'
+          : `Mark all present${actionableCount ? ` (${actionableCount})` : ''}`);
 
     const box5 = `
-      <section class="home-box home-box-subjects">
-        <div class="home-sq-kicker">YOUR SUBJECTS</div>
-        <div class="home-subj-list">${subjectsHtml}</div>
+      <section class="home-box home-box-today">
+        <div class="home-sq-head">
+          <span>Today&rsquo;s classes</span>
+          <span>${todaySlots.length} class${todaySlots.length === 1 ? '' : 'es'}</span>
+        </div>
+        <div class="home-today-list">${todayPreview}</div>
+        <button type="button" class="btn btn-primary full-width" id="mark-all-present" style="margin-top:12px"
+          ${(!needsMark || todayIsHoliday) ? 'disabled' : ''}>
+          ${Icons.check}<span>${markBtnLabel}</span>
+        </button>
       </section>`;
 
     viewRoot().innerHTML = `
@@ -400,6 +405,7 @@ const UI = (() => {
       App.state.calendarCursor = today;
       navigate('calendar');
     });
+    document.getElementById('home-goto-subjects')?.addEventListener('click', () => navigate('subjects'));
   }
 
   function statusLabel(status) {
