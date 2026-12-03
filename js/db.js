@@ -228,7 +228,7 @@ const AttendanceDB = (() => {
   // ---------------------------------------------------------------- Settings
   const DEFAULT_SETTINGS = {
     key: 'app-settings',
-    defaultTarget: 70,
+    defaultTarget: APP_CONFIG.defaultTarget,
     odCountsAsPresent: true,
     theme: 'system', // 'light' | 'dark' | 'system'
     academicYearStartMonth: 7, // July (1-12) — typical Indian academic year
@@ -289,7 +289,7 @@ const AttendanceDB = (() => {
     ]);
     return {
       meta: {
-        app: 'Myattendance',
+        app: APP_CONFIG.name,,
         exportedAt: new Date().toISOString(),
         version: DB_VERSION
       },

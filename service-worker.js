@@ -10,13 +10,15 @@
  *  3. User taps Update → page posts { type: 'SKIP_WAITING' }
  *  4. This SW activates, claims clients; page reloads on controllerchange
  */
-const CACHE_VERSION = 'myattendance-v25.2'; // bump: boot script fix
+importScripts('./js/config.js');
+const CACHE_VERSION = `myattendance-v${APP_CONFIG.version}`;
 const SHELL_FILES = [
   './',
   './index.html',
   './manifest.json',
   './css/style.css',
   './js/install.js',
+  './js/config.js',
   './js/icons.js',
   './js/engine.js',
   './js/db.js',
@@ -33,7 +35,9 @@ const SHELL_FILES = [
 self.addEventListener('install', (event) => {
   // Do NOT call skipWaiting() here — wait for the user to accept the update.
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(SHELL_FILES))
+    caches.open(CACHE_VERSION).then((cache) =>
+          caches.open(CACHE_VERSION).then((cache) => cache.addAll(SHELL_FILES.map((url) => new Request(url, { cache: 'reload' }))))
+    )
   );
 });
 

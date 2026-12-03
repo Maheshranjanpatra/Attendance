@@ -48,7 +48,7 @@
       </button>
       <div class="side-menu-bottom">
         <p class="side-footer-note">Steady progress, one class at a time.</p>
-        <p class="side-version" id="side-version">v.25.0</p>
+                <p class="side-version" id="side-version"></p>
       </div>
     </div>
   </aside>
@@ -87,6 +87,7 @@
   <div id="install-gate-root"></div>
 
   <script src="js/install.js"></script>
+    <script src="js/config.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/db.js"></script>
@@ -120,7 +121,7 @@
 
       if ('serviceWorker' in navigator) {
         try {
-          const reg = await navigator.serviceWorker.register('service-worker.js');
+                    const reg = await navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });
           setupAppUpdateUI(reg);
         } catch (err) {
           console.warn('Service worker registration failed', err);

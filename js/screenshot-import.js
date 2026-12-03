@@ -460,7 +460,7 @@ const ScreenshotImport = (() => {
       if (existing) {
         sid = existing.id;
       } else {
-        const color = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6'][
+        const color = [APP_CONFIG.color, '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6'][
           App.state.subjects.length % 6
         ];
         sid = await AttendanceDB.addSubject({
@@ -468,7 +468,7 @@ const ScreenshotImport = (() => {
           code: '',
           teacher: '',
           classesPerWeek: 4,
-          targetPercentage: App.state.settings?.defaultTarget || 75,
+          targetPercentage: App.state.settings?.defaultTarget || APP_CONFIG.defaultTarget,
           startDate: `${yearNumber}-${String(monthNumber).padStart(2, '0')}-01`,
           endDate: null,
           color

@@ -329,8 +329,8 @@ const App = (() => {
     let marked = 0;
     for (const { subject, classTime } of slots) {
       const current = recordFor(subject.id, dateStr, classTime);
-      // Never overwrite CANCELLED — those stay cancelled
-      if (current?.status === 'CANCELLED') continue;
+      // Only fill unmarked classes
+      if (current?.status) continue;
       await markAttendance(subject.id, dateStr, classTime, 'PRESENT', current?.notes || '');
       marked++;
     }
@@ -356,7 +356,7 @@ const App = (() => {
     );
     return slots.some(({ subject, classTime }) => {
       const st = recordFor(subject.id, dateStr, classTime)?.status || '';
-      return !st || st === 'ABSENT';
+      return !st;
     });
   }
 

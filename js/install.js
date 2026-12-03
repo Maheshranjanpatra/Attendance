@@ -9,7 +9,7 @@
  * installs it and opens it from the home screen / app drawer.
  */
 const Installer = (() => {
-  const APP_NAME = 'Myattendance';
+  const APP_NAME = APP_CONFIG.name;
   let deferredPrompt = null;
   let justInstalled = false;
   let dismissedNote = false;

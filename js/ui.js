@@ -4,7 +4,7 @@
  */
 
 const UI = (() => {
-  const APP_VERSION = 'v.25.0';
+    const APP_VERSION = `v.${APP_CONFIG.version}`;
   const viewRoot = () => document.getElementById('view-root');
   const modalRoot = () => document.getElementById('modal-root');
   const toastRoot = () => document.getElementById('toast-root');
@@ -259,7 +259,7 @@ const UI = (() => {
     );
     const todayIsHoliday = App.isHoliday(today);
     const needsMark = !todayIsHoliday && App.todayNeedsPresentMark(today);
-    const actionableCount = todaySlots.filter(s => !s.status || s.status === 'ABSENT').length;
+    const actionableCount = todaySlots.filter(s => !s.status).length;
 
     // Box 1 — attendance alerts (full width)
     const lowSubjects = App.state.subjects
@@ -345,11 +345,11 @@ const UI = (() => {
         <span class="home-today-st ${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</span>
       </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
 
-    const markBtnLabel = todayIsHoliday
-      ? 'Holiday today'
-      : (!needsMark
-          ? 'All marked'
-          : `Mark all present${actionableCount ? ` (${actionableCount})` : ''}`);
+    const markButton = needsMark
+      ? `<button type="button" class="btn btn-primary full-width" id="mark-all-present" style="margin-top:12px">
+          ${Icons.check}<span>Mark all present (${actionableCount})</span>
+        </button>`
+      : '';
 
     const box5 = `
       <section class="home-box home-box-today">
@@ -358,10 +358,7 @@ const UI = (() => {
           <span>${todaySlots.length} class${todaySlots.length === 1 ? '' : 'es'}</span>
         </div>
         <div class="home-today-list">${todayPreview}</div>
-        <button type="button" class="btn btn-primary full-width" id="mark-all-present" style="margin-top:12px"
-          ${(!needsMark || todayIsHoliday) ? 'disabled' : ''}>
-          ${Icons.check}<span>${markBtnLabel}</span>
-        </button>
+        ${markButton}
       </section>`;
 
     viewRoot().innerHTML = `
@@ -437,7 +434,7 @@ const UI = (() => {
         : 'No classes recorded yet. Mark one to get started.';
 
       return `
-      <div class="card subject-card" style="--accent:${s.color || '#6366f1'}">
+      <div class="card subject-card" style="--accent:${s.color || APP_CONFIG.color}">
         <div class="subject-card-top">
           <div>
             <div class="subject-card-name">${escapeHtml(s.name)}</div>
@@ -1262,7 +1259,7 @@ const UI = (() => {
         <div class="card">
           <button class="btn btn-secondary full-width" id="export-btn">${Icons.download}<span>Export backup (JSON)</span></button>
           <p class="detail-note" style="margin-top:10px">Download a JSON of everything — subjects, attendance, holidays, timetable, settings. Keep it somewhere safe.</p>
-          <p class="detail-note">Myattendance will remind you every 7 days until you export a backup or choose to be reminded later.</p>
+                    <p class="detail-note">${APP_CONFIG.name} will remind you every ${APP_CONFIG.backupReminderDays} days until you export a backup or choose to be reminded later.</p>
           <button class="btn btn-secondary full-width" id="import-btn" style="margin-top:12px">${Icons.upload}<span>Import Backup (JSON)</span></button>
           <input type="file" id="import-file-input" accept="application/json,.json" style="display:none">
           <p class="detail-note" style="margin-top:10px">Restoring on a new install or after an upgrade? Import your last export here — no need to re-enter your attendance.</p>
@@ -1414,7 +1411,7 @@ const UI = (() => {
     }));
   }
 
-  const BACKUP_REMINDER_INTERVAL = 7 * 24 * 60 * 60 * 1000;
+    const BACKUP_REMINDER_INTERVAL = APP_CONFIG.backupReminderDays * 24 * 60 * 60 * 1000;
   let backupReminderShown = false;
 
   async function doExport() {
@@ -1487,12 +1484,11 @@ const UI = (() => {
     openModal(`
       <div id="backup-reminder">
         <p class="confirm-text">${settings.lastBackupAt
-          ? 'It has been seven days since your last backup.'
-          : 'You have been using Myattendance for seven days without a backup.'}</p>
-        <p class="detail-note">Your data stays on this device. Export a backup file so you can restore it if you change or lose your device.</p>
+        ? `It has been ${APP_CONFIG.backupReminderDays} days since your last backup.`
+        : `You have been using ${APP_CONFIG.name} for ${APP_CONFIG.backupReminderDays} days without a backup.`}</p>
         <div class="backup-reminder-actions">
           <button type="button" class="btn btn-primary full-width" id="backup-reminder-now">${Icons.download}<span>Back up now</span></button>
-          <button type="button" class="btn btn-secondary full-width" id="backup-reminder-later">Remind me in 7 days</button>
+                    <button type="button" class="btn btn-secondary full-width" id="backup-reminder-later">Remind me in ${APP_CONFIG.backupReminderDays} days</button>
         </div>
       </div>
     `, { title: 'A quick backup reminder' });
