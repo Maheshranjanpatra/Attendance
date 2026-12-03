@@ -289,7 +289,7 @@ const AttendanceDB = (() => {
     ]);
     return {
       meta: {
-        app: APP_CONFIG.name,,
+        app: APP_CONFIG.name,
         exportedAt: new Date().toISOString(),
         version: DB_VERSION
       },
