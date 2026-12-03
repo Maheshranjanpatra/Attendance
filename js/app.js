@@ -201,17 +201,48 @@ const App = (() => {
     return { present, absent, od, target, ...attendance, canSkip, needed, severity };
   }
 
-  /** Unique scheduled and already-recorded slots for a subject on a date. */
+  /**
+   * Unique class slots for a subject on a date.
+   * Prefer the weekly timetable when it has entries for that weekday.
+   * That avoids "Unscheduled" (00:00) + real time duplicates after the user
+   * adds a schedule on a day that already had a default mark.
+   */
+  /**
+   * Unique class slots for a subject on a date.
+   * Priority:
+   *   1. Recorded times on this date (so past marks are always reachable).
+   *   2. Timetable times for this weekday.
+   *   3. ['00:00'] ONLY if the subject has no timetable rows at all
+   *      (legacy/imported subjects without a schedule).
+   * If a timetable exists for the subject but today's weekday isn't in it,
+   * the subject does not meet that day → return [] (no phantom slots).
+   */
   function slotsForSubjectDate(subjectId, dateStr) {
     const dow = DateUtils.dayOfWeek(dateStr);
-    const scheduledTimes = state.timetable
-      .filter(t => t.subjectId === subjectId && t.dayOfWeek === dow)
-      .map(t => normClassTime(t.time));
-    const recordedTimes = state.attendance
-      .filter(r => r.subjectId === subjectId && r.date === dateStr)
-      .map(r => normClassTime(r.classTime));
-    const unique = [...new Set([...scheduledTimes, ...recordedTimes])].sort();
-    return unique.length ? unique : ['00:00'];
+
+    // 1. Anything already recorded for this exact subject+date wins,
+    //    so historical marks stay visible & editable.
+    const recordedTimes = [...new Set(
+      state.attendance
+        .filter(r => r.subjectId === subjectId && r.date === dateStr)
+        .map(r => normClassTime(r.classTime))
+    )].sort();
+    if (recordedTimes.length) return recordedTimes;
+
+    // 2. Scheduled times for this weekday.
+    const subjectTimetable = state.timetable.filter(t => t.subjectId === subjectId);
+    const scheduledTimes = [...new Set(
+      subjectTimetable
+        .filter(t => Number(t.dayOfWeek) === dow)
+        .map(t => normClassTime(t.time))
+    )].sort();
+    if (scheduledTimes.length) return scheduledTimes;
+
+    // 3. Subject has a timetable but not on this weekday → no class.
+    if (subjectTimetable.length) return [];
+
+    // 4. Subject has no timetable at all → default single "Flex" slot.
+    return ['00:00'];
   }
 
   function isHoliday(dateStr) {
@@ -426,5 +457,3 @@ const App = (() => {
     examsForDate, pendingExamsForDate, upcomingExams, addExam, removeExam, setExamDone
   };
 })();
-
-

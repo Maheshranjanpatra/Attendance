@@ -1743,3 +1743,88 @@ body.install-locked { overflow: hidden; }
   .home-box-square { min-height: 200px; }
   .home-sq-btn { font-size: 11px; }
 }
+
+
+/* Unique color swatches */
+.swatch.is-taken {
+  opacity: 0.28;
+  cursor: not-allowed;
+  position: relative;
+}
+.swatch.is-taken::after {
+  content: '';
+  position: absolute;
+  inset: 40% 10%;
+  height: 2px;
+  background: rgba(0,0,0,.55);
+  transform: rotate(-28deg);
+}
+
+/* Side menu footer version */
+.side-menu-bottom {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.side-menu-inner {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.side-version {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.manual-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.manual-list strong { color: var(--accent); }
+
+/* Dark mode neon polish */
+[data-theme="dark"] body,
+:root:not([data-theme="light"]) body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(99,102,241,.16), transparent 55%),
+    radial-gradient(900px 500px at 110% 10%, rgba(236,72,153,.1), transparent 50%),
+    var(--bg, #0f1015);
+}
+[data-theme="dark"] .card,
+[data-theme="dark"] .home-box,
+:root:not([data-theme="light"]) .card,
+:root:not([data-theme="light"]) .home-box {
+  border-color: rgba(129,140,248,.18);
+  box-shadow:
+    0 0 0 1px rgba(99,102,241,.06),
+    0 12px 32px rgba(0,0,0,.28),
+    0 0 24px rgba(99,102,241,.05);
+}
+[data-theme="dark"] .nav-btn.active .nav-icon,
+:root:not([data-theme="light"]) .nav-btn.active .nav-icon {
+  box-shadow: 0 0 18px rgba(99,102,241,.55), 0 0 4px rgba(167,139,250,.4);
+}
+[data-theme="dark"] .btn-primary,
+:root:not([data-theme="light"]) .btn-primary {
+  box-shadow: 0 8px 22px rgba(99,102,241,.4);
+}
+[data-theme="dark"] .side-menu,
+:root:not([data-theme="light"]) .side-menu {
+  border-right: 1px solid rgba(129,140,248,.16);
+  box-shadow: 12px 0 40px rgba(0,0,0,.35), 0 0 30px rgba(99,102,241,.06);
+}
+[data-theme="dark"] .side-avatar,
+:root:not([data-theme="light"]) .side-avatar {
+  box-shadow: 0 0 0 2px rgba(129,140,248,.35), 0 0 20px rgba(99,102,241,.35);
+}
+[data-theme="dark"] .subject-dot,
+:root:not([data-theme="light"]) .subject-dot {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #6366f1) 50%, transparent);
+}

@@ -11,7 +11,7 @@
 <title>Myattendance — Attendance Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,7 +20,7 @@
     <button type="button" class="menu-btn" id="open-side-menu" aria-label="Open menu">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/></svg>
     </button>
-    <span class="topbar-brand">Myattendance</span>
+    <span class="topbar-brand">My Attendance</span>
   </header>
 
   <div class="side-menu-overlay" id="side-menu-overlay"></div>
@@ -43,7 +43,13 @@
       <button type="button" class="side-link stagger" data-stagger="4" id="side-goto-settings">
         <span class="side-link-icon" data-icon="settings"></span> Settings
       </button>
-      <p class="side-footer-note stagger" data-stagger="4">Steady progress, one class at a time.</p>
+      <button type="button" class="side-link stagger" data-stagger="4" id="side-user-manual">
+        <span class="side-link-icon" data-icon="book"></span> User manual
+      </button>
+      <div class="side-menu-bottom">
+        <p class="side-footer-note">Steady progress, one class at a time.</p>
+        <p class="side-version" id="side-version">v.25.0</p>
+      </div>
     </div>
   </aside>
 
@@ -94,6 +100,26 @@
         const key = span.dataset.icon;
         span.innerHTML = Icons[key] || '';
       });
+      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
+      const fallbackIcon = document.getElementById('app-update-icon-fallback');
+      if (fallbackIcon && typeof Icons !== 'undefined') {
+        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
+      }
+      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
+      const fallbackIcon = document.getElementById('app-update-icon-fallback');
+      if (fallbackIcon && typeof Icons !== 'undefined') {
+        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
+      }
+      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
+      const fallbackIcon = document.getElementById('app-update-icon-fallback');
+      if (fallbackIcon && typeof Icons !== 'undefined') {
+        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
+      }
+      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
+      const fallbackIcon = document.getElementById('app-update-icon-fallback');
+      if (fallbackIcon && typeof Icons !== 'undefined') {
+        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
+      }
 
       await AttendanceDB.open();
       await App.loadAll();
@@ -167,7 +193,7 @@
         wrap.id = 'app-update-banner';
         wrap.className = 'notif-update-backdrop show';
         wrap.innerHTML = `<div class="notif-update-card neon-update">
-          <div class="notif-update-icon">↑</div>
+          <div class="notif-update-icon" id="app-update-icon-fallback" aria-hidden="true"></div>
           <h3 class="notif-update-title">A new version is available!</h3>
           <p class="notif-update-body">${body}</p>
           <button type="button" class="notif-update-btn" id="app-update-btn">Update now</button>
@@ -201,7 +227,7 @@
   </script>
   <style>
     #app-update-banner {
-      position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+      position: fixed; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom, 0px));
       z-index: 9999; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
       padding: 12px 14px; border-radius: 14px;
       background: #1e1b4b; color: #e0e7ff; font-size: 14px; font-weight: 600;
@@ -211,9 +237,6 @@
     #app-update-btn {
       border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700;
       background: #6366f1; color: #fff; cursor: pointer;
-    }
-    #app-update-later {
-      border: 0; background: transparent; color: #a5b4fc; font-weight: 600; cursor: pointer; padding: 8px;
     }
   </style>
 </body>

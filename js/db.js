@@ -88,6 +88,14 @@ const AttendanceDB = (() => {
     });
   }
 
+  /** In replace mode, prefer put() when the record already has its key,
+   *  otherwise fall back to add() so IndexedDB auto-assigns an id.
+   *  Prevents DataError aborts from incomplete backups. */
+  function putOrAdd(store, record) {
+    const hasKey = record && record.id !== undefined && record.id !== null;
+    return reqToPromise(hasKey ? store.put(record) : store.add(record));
+  }
+
   // ---------------------------------------------------------------- Subjects
   async function addSubject(subject) {
     return tx('subjects', 'readwrite', (store) => reqToPromise(store.add(subject)));
@@ -310,8 +318,13 @@ const AttendanceDB = (() => {
       for (const subj of (data.subjects || [])) {
         const { id, ...rest } = subj;
         if (mode === 'replace') {
-          await reqToPromise(stores.subjects.put(subj));
-          idMap.subjects.set(id, id);
+          if (id !== undefined && id !== null) {
+            await reqToPromise(stores.subjects.put({ ...subj, id }));
+            idMap.subjects.set(id, id);
+          } else {
+            const newId = await reqToPromise(stores.subjects.add(rest));
+            idMap.subjects.set(id, newId);
+          }
         } else {
           const newId = await reqToPromise(stores.subjects.add(rest));
           idMap.subjects.set(id, newId);
@@ -322,7 +335,7 @@ const AttendanceDB = (() => {
         const { id, subjectId, ...rest } = rec;
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
         if (mode === 'replace') {
-          await reqToPromise(stores.attendance.put({ ...rec, subjectId: mappedSubjectId }));
+          await putOrAdd(stores.attendance, { ...rec, subjectId: mappedSubjectId });
         } else {
           // unique_slot index would abort the WHOLE import on a clash — skip dupes instead.
           const clash = await reqToPromise(
@@ -334,7 +347,7 @@ const AttendanceDB = (() => {
 
       for (const h of (data.holidays || [])) {
         const { id, ...rest } = h;
-        if (mode === 'replace') await reqToPromise(stores.holidays.put(h));
+        if (mode === 'replace') await putOrAdd(stores.holidays, h);
         else {
           // holidays.date is a unique index — don't let one repeated date kill the merge.
           const clash = await reqToPromise(stores.holidays.index('date').get(rest.date));
@@ -345,7 +358,7 @@ const AttendanceDB = (() => {
       for (const te of (data.timetable || [])) {
         const { id, subjectId, ...rest } = te;
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
-        if (mode === 'replace') await reqToPromise(stores.timetable.put({ ...te, subjectId: mappedSubjectId }));
+        if (mode === 'replace') await putOrAdd(stores.timetable, { ...te, subjectId: mappedSubjectId });
         else {
           const all = await reqToPromise(stores.timetable.getAll());
           const time = rest.time || '00:00';
@@ -358,7 +371,7 @@ const AttendanceDB = (() => {
         const ex = { done: false, doneAt: null, ...ex0 };
         const { id, subjectId, ...rest } = ex;
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
-        if (mode === 'replace') await reqToPromise(stores.exams.put({ ...ex, subjectId: mappedSubjectId }));
+        if (mode === 'replace') await putOrAdd(stores.exams, { ...ex, subjectId: mappedSubjectId });
         else await reqToPromise(stores.exams.add({ ...rest, subjectId: mappedSubjectId }));
       }
 

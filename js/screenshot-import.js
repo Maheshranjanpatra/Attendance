@@ -485,19 +485,29 @@ const ScreenshotImport = (() => {
     for (const { day, status } of parsed.days) {
       if (status !== 'PRESENT' && status !== 'ABSENT') continue;
       const dateStr = `${yearNumber}-${String(monthNumber).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+      // Holiday days are never written. Count them once, skip.
       if (App.isHoliday && App.isHoliday(dateStr)) {
         skippedHoliday++;
         continue;
       }
+
       const existing = App.state.attendance.find(
         r => r.subjectId === sid && r.date === dateStr && (r.classTime === classTime || !r.classTime)
       );
+
       try {
         await App.markAttendance(sid, dateStr, classTime, status);
         if (existing) updated++;
         else added++;
       } catch (err) {
-        if (/holiday/i.test(err.message || '')) skippedHoliday++;
+        // Only treat a genuine holiday block as a skip; anything else is a
+        // real failure that the caller must see (no silent data loss).
+        if (App.isHoliday && App.isHoliday(dateStr)) {
+          skippedHoliday++;
+        } else {
+          throw err;
+        }
       }
     }
 

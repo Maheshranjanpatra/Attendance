@@ -10,7 +10,7 @@
  *  3. User taps Update → page posts { type: 'SKIP_WAITING' }
  *  4. This SW activates, claims clients; page reloads on controllerchange
  */
-const CACHE_VERSION = 'myattendance-v22.0';
+const CACHE_VERSION = 'myattendance-v25.1'; // bump: shell list changed
 const SHELL_FILES = [
   './',
   './index.html',
@@ -26,7 +26,8 @@ const SHELL_FILES = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {

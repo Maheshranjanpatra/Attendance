@@ -18,11 +18,16 @@ const Installer = (() => {
   function isStandalone() {
     try {
       const mm = (q) => window.matchMedia && window.matchMedia(q).matches;
+      // Reliable signals only:
+      // - display-mode: standalone/fullscreen/minimal-ui → installed PWA
+      // - navigator.standalone === true → iOS "Add to Home Screen" launch
+      // NOTE: do NOT treat `android-app://` referrers as "installed" — that
+      // fires when opening a link from a native app (e.g. Gmail), which is
+      // still a normal browser tab. Those users must go through the gate.
       return mm('(display-mode: standalone)') ||
              mm('(display-mode: fullscreen)') ||
              mm('(display-mode: minimal-ui)') ||
-             window.navigator.standalone === true ||
-             (document.referrer || '').startsWith('android-app://');
+             window.navigator.standalone === true;
     } catch (_) { return false; }
   }
 

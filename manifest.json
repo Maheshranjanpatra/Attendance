@@ -1,5 +1,5 @@
 {
-  "name": "Myattendance — Attendance Tracker",
+  "name": "My Attendance — Attendance Tracker",
   "short_name": "My Attendance",
   "description": "Offline-first attendance tracker with bunk calculator, calendar and semester statistics.",
   "id": "./index.html",

@@ -4,6 +4,7 @@
  */
 
 const UI = (() => {
+  const APP_VERSION = 'v.25.0';
   const viewRoot = () => document.getElementById('view-root');
   const modalRoot = () => document.getElementById('modal-root');
   const toastRoot = () => document.getElementById('toast-root');
@@ -97,7 +98,7 @@ const UI = (() => {
     const defaultBody = 'Fresh features and fixes are ready. Takes under a second — your attendance data stays on this device.';
     const wrap = el(`<div class="notif-update-backdrop" id="notif-update-card">
       <div class="notif-update-card neon-update" role="dialog" aria-modal="true">
-        <div class="notif-update-icon">${Icons.download || Icons.bell || ''}</div>
+        <div class="notif-update-icon">${Icons.rocketUp || Icons.download || Icons.bell || ''}</div>
         <h3 class="notif-update-title">${escapeHtml(title || 'A new version is available!')}</h3>
         <p class="notif-update-body">${escapeHtml(body || defaultBody)}</p>
         <button type="button" class="notif-update-btn" id="notif-update-btn">${escapeHtml(buttonLabel || 'Update now')}</button>
@@ -258,7 +259,6 @@ const UI = (() => {
     );
     const todayIsHoliday = App.isHoliday(today);
     const needsMark = !todayIsHoliday && App.todayNeedsPresentMark(today);
-    const allSettled = todayIsHoliday || App.todayAllSettled(today);
     const actionableCount = todaySlots.filter(s => !s.status || s.status === 'ABSENT').length;
 
     // Box 1 — attendance alerts (full width)
@@ -341,13 +341,13 @@ const UI = (() => {
       <div class="home-today-row">
         <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
         <span class="home-today-name">${escapeHtml(subject.name)}</span>
-        <span class="home-today-time">${classTime === '00:00' ? '—' : escapeHtml(classTime)}</span>
+        <span class="home-today-time">${classTime === '00:00' ? 'Flex' : escapeHtml(classTime)}</span>
         <span class="home-today-st ${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</span>
       </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
 
     const markBtnLabel = todayIsHoliday
       ? 'Holiday today'
-      : (allSettled && !needsMark
+      : (!needsMark
           ? 'All marked'
           : `Mark all present${actionableCount ? ` (${actionableCount})` : ''}`);
 
@@ -484,16 +484,35 @@ const UI = (() => {
   const SWATCHES = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444', '#84cc16'];
 
   /** Prefer a color no other subject is using so calendar chips stay unique. */
-  function nextUniqueColor() {
-    const used = new Set(App.state.subjects.map(s => (s.color || '').toLowerCase()));
+  function usedSubjectColors(exceptId = null) {
+    return new Set(
+      App.state.subjects
+        .filter(s => exceptId == null || s.id !== exceptId)
+        .map(s => (s.color || '').toLowerCase())
+    );
+  }
+
+  function nextUniqueColor(exceptId = null) {
+    const used = usedSubjectColors(exceptId);
     const free = SWATCHES.find(c => !used.has(c.toLowerCase()));
     return free || SWATCHES[App.state.subjects.length % SWATCHES.length];
+  }
+
+  function isSubjectNameTaken(name, exceptId = null) {
+    const n = (name || '').trim().toLowerCase();
+    if (!n) return false;
+    return App.state.subjects.some(s => (exceptId == null || s.id !== exceptId) && (s.name || '').trim().toLowerCase() === n);
+  }
+
+  function isSubjectColorTaken(color, exceptId = null) {
+    const c = (color || '').toLowerCase();
+    return usedSubjectColors(exceptId).has(c);
   }
 
   function openSubjectForm(subjectId = null) {
     const existing = subjectId ? App.state.subjects.find(s => s.id === subjectId) : null;
     const existingTimetable = subjectId ? App.state.timetable.filter(t => t.subjectId === subjectId) : [];
-    const defaultColor = existing?.color || nextUniqueColor();
+    const defaultColor = existing?.color || nextUniqueColor(subjectId);
 
     openModal(`
       <form id="subject-form" class="form">
@@ -504,7 +523,10 @@ const UI = (() => {
         </div>
         <label>Color <span class="section-sub">unique colors make the calendar clearer</span>
           <div class="swatches">
-            ${SWATCHES.map(c => `<button type="button" class="swatch ${defaultColor === c ? 'selected' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}
+            ${SWATCHES.map(c => {
+              const taken = isSubjectColorTaken(c, subjectId) && defaultColor !== c;
+              return `<button type="button" class="swatch ${defaultColor === c ? 'selected' : ''} ${taken ? 'is-taken' : ''}" data-color="${c}" style="background:${c}" ${taken ? 'disabled title="Already used"' : ''}></button>`;
+            }).join('')}
           </div>
           <input type="hidden" name="color" value="${defaultColor}">
         </label>
@@ -512,7 +534,7 @@ const UI = (() => {
         <div class="timetable-editor">
           <div class="section-title" style="margin-top:8px">Weekly schedule <span class="section-sub">optional · powers Today&rsquo;s lineup</span></div>
           <div class="tt-quick card-inset">
-            <p class="detail-note" style="margin:0 0 8px">Quick fill: pick days + one time for all, then customise rows if needed.</p>
+            <p class="detail-note" style="margin:0 0 8px">Tap the days this subject meets, set a time, then Save Changes. Add custom slots below if a day meets at multiple times.</p>
             <div class="tt-day-chips" id="tt-day-chips">
               ${DateUtils.DAY_SHORT.map((d, i) => {
                 const on = existingTimetable.some(t => t.dayOfWeek === i);
@@ -521,13 +543,10 @@ const UI = (() => {
             </div>
             <div class="form-row" style="margin-top:8px">
               <label>Shared time<input type="time" id="tt-shared-time" value="${existingTimetable[0]?.time || '09:00'}"></label>
-              <label style="display:flex;align-items:flex-end">
-                <button type="button" class="btn btn-secondary full-width" id="tt-apply-quick">Apply to selected days</button>
-              </label>
             </div>
           </div>
           <div id="timetable-rows">
-            ${existingTimetable.map(t => timetableRowHtml(t)).join('')}
+            ${existingTimetable.map(t => timetableRowHtml({ ...t, chipDriven: true })).join('')}
           </div>
           <button type="button" class="btn btn-ghost btn-sm" id="add-timetable-row">${Icons.plus}<span>Add custom slot</span></button>
         </div>
@@ -552,45 +571,69 @@ const UI = (() => {
     });
     modalRoot().querySelectorAll('.timetable-row').forEach(wireTimetableRow);
 
-    modalRoot().querySelectorAll('.tt-day-chip').forEach(chip => {
-      chip.addEventListener('click', () => chip.classList.toggle('on'));
-    });
-    document.getElementById('tt-apply-quick')?.addEventListener('click', () => {
+    /**
+     * Sync #timetable-rows from the current chip selection + shared time.
+     * - Rows created by chips are tagged data-chip-day="N" so we know which
+     *   rows are chip-driven and can be safely replaced when the user toggles
+     *   a chip or changes the shared time.
+     * - User-added custom rows (no data-chip-day) are preserved.
+     */
+    const syncChipRows = () => {
       const time = document.getElementById('tt-shared-time')?.value || '09:00';
-      const days = [...modalRoot().querySelectorAll('.tt-day-chip.on')].map(c => Number(c.dataset.day));
-      if (!days.length) {
-        toast('Select at least one day first.');
-        return;
-      }
       const container = document.getElementById('timetable-rows');
-      // Replace rows for selected days; keep custom rows for other days
-      const keep = [...container.querySelectorAll('.timetable-row')].filter(row => {
-        const d = Number(row.querySelector('[name="ttDay"]').value);
-        return !days.includes(d);
+      if (!container) return;
+      const selectedDays = [...modalRoot().querySelectorAll('.tt-day-chip.on')]
+        .map(c => Number(c.dataset.day))
+        .sort((a, b) => a - b);
+      // Drop old chip-driven rows; keep custom ones.
+      [...container.querySelectorAll('.timetable-row')].forEach(row => {
+        if (row.dataset.chipDay !== undefined) row.remove();
       });
-      container.innerHTML = '';
-      keep.forEach(r => container.appendChild(r));
-      days.sort((a, b) => a - b).forEach(day => {
-        const row = el(timetableRowHtml({ dayOfWeek: day, time }));
+      // Recreate one row per selected day.
+      for (const day of selectedDays) {
+        const row = el(timetableRowHtml({ dayOfWeek: day, time, chipDriven: true }));
+        row.dataset.chipDay = String(day);
         container.appendChild(row);
         wireTimetableRow(row);
+      }
+    };
+
+    modalRoot().querySelectorAll('.tt-day-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        chip.classList.toggle('on');
+        syncChipRows();
       });
-      toast(`Scheduled ${days.length} day${days.length === 1 ? '' : 's'} at ${time}.`);
     });
+
+    document.getElementById('tt-shared-time')?.addEventListener('input', syncChipRows);
 
     document.getElementById('cancel-subject').addEventListener('click', closeModal);
     document.getElementById('subject-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const name = String(fd.get('name') || '').trim();
+      const color = String(fd.get('color') || '').trim();
+      if (name.length < 1) {
+        toast('Give this subject a name.');
+        return;
+      }
+      if (isSubjectNameTaken(name, subjectId)) {
+        toast('That subject name is already used. Pick a unique name.');
+        return;
+      }
+      if (isSubjectColorTaken(color, subjectId)) {
+        toast('That color is already taken. Pick a free swatch.');
+        return;
+      }
       const payload = {
-        name: fd.get('name').trim(),
+        name,
         code: existing?.code || '',
         teacher: existing?.teacher || '',
         classesPerWeek: Number(fd.get('classesPerWeek')),
         targetPercentage: Number(fd.get('targetPercentage')),
         startDate: existing?.startDate || DateUtils.todayStr(),
         endDate: existing?.endDate || null,
-        color: fd.get('color')
+        color
       };
 
       let savedId = subjectId;
@@ -600,13 +643,18 @@ const UI = (() => {
         savedId = await AttendanceDB.addSubject(payload);
       }
 
-      // Sync timetable rows: simplest correct approach is delete-all-then-recreate.
-      for (const t of existingTimetable) await AttendanceDB.deleteTimetableEntry(t.id);
+      // Sync timetable: delete old rows, recreate unique day+time pairs.
+      for (const tt of existingTimetable) await AttendanceDB.deleteTimetableEntry(tt.id);
       const rows = modalRoot().querySelectorAll('.timetable-row');
+      const seen = new Set();
       for (const row of rows) {
         const day = Number(row.querySelector('[name="ttDay"]').value);
         const time = row.querySelector('[name="ttTime"]').value;
-        if (time) await AttendanceDB.addTimetableEntry({ subjectId: savedId, dayOfWeek: day, time });
+        if (!time) continue;
+        const key = `${day}|${time}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await AttendanceDB.addTimetableEntry({ subjectId: savedId, dayOfWeek: day, time });
       }
 
       await App.loadAll();
@@ -618,7 +666,10 @@ const UI = (() => {
 
   function timetableRowHtml(t) {
     const days = DateUtils.DAY_SHORT;
-    return `<div class="timetable-row">
+    // `chipDriven: true` marks rows that came from the chip UI so they can be
+    // safely replaced/removed by syncChipRows. User-added rows stay untagged.
+    const chipAttr = t && t.chipDriven ? ` data-chip-day="${t.dayOfWeek}"` : '';
+    return `<div class="timetable-row"${chipAttr}>
       <select name="ttDay">
         ${days.map((d, i) => `<option value="${i}" ${t.dayOfWeek === i ? 'selected' : ''}>${d}</option>`).join('')}
       </select>
@@ -696,8 +747,22 @@ const UI = (() => {
     return (subject && subject.color) || '#6366f1';
   }
 
-  /** Dots for one day: attendance chips + exam chips in that subject's color. */
-  function daySubjectDotsHtml(dateStr, holiday) {
+  /** Build a date -> non-cancelled attendance records index once per render. */
+  function buildAttendanceByDate() {
+    const map = new Map();
+    for (const r of App.state.attendance) {
+      if (r.status === 'CANCELLED') continue;
+      let bucket = map.get(r.date);
+      if (!bucket) { bucket = []; map.set(r.date, bucket); }
+      bucket.push(r);
+    }
+    return map;
+  }
+
+  /** Dots for one day: attendance chips + exam chips in that subject's color.
+   *  `byDate` is optional — pass a prebuilt index to avoid re-scanning all
+   *  attendance on every calendar cell. */
+  function daySubjectDotsHtml(dateStr, holiday, byDate = null) {
     const exams = App.examsForDate(dateStr);
     const examChips = exams.map(e => {
       const sub = App.state.subjects.find(s => s.id === e.subjectId);
@@ -708,7 +773,9 @@ const UI = (() => {
     if (holiday) {
       return `<span class="cal-dots"><i class="cal-chip cal-chip-holiday" title="Holiday"></i>${examChips}</span>`;
     }
-    const records = App.state.attendance.filter(r => r.date === dateStr && r.status !== 'CANCELLED');
+    const records = byDate
+      ? (byDate.get(dateStr) || [])
+      : App.state.attendance.filter(r => r.date === dateStr && r.status !== 'CANCELLED');
     const bySubject = new Map();
     for (const r of records) {
       const prev = bySubject.get(r.subjectId);
@@ -766,9 +833,12 @@ const UI = (() => {
     };
   }
 
-  /** Classes for a calendar day cell. Yellow exam glow ONLY while an exam is still pending. */
-  function calendarCellClass(dateStr) {
-    const dayRecords = App.state.attendance.filter(r => r.date === dateStr && r.status !== 'CANCELLED');
+  /** Classes for a calendar day cell. Yellow exam glow ONLY while an exam is still pending.
+   *  `byDate` optional — pass the prebuilt index during full calendar render. */
+  function calendarCellClass(dateStr, byDate = null) {
+    const dayRecords = byDate
+      ? (byDate.get(dateStr) || [])
+      : App.state.attendance.filter(r => r.date === dateStr && r.status !== 'CANCELLED');
     let cls = 'cal-cell';
     if (dateStr === DateUtils.todayStr()) cls += ' is-today';
     if (App.isHoliday(dateStr)) cls += ' is-holiday';
@@ -783,6 +853,8 @@ const UI = (() => {
   function refreshCalendarCell(dateStr) {
     const cell = viewRoot().querySelector(`.cal-grid [data-date="${dateStr}"]`);
     if (!cell) return;
+    // Single-cell redraw — cheap enough to filter inline; no need to build
+    // the full index for one date.
     cell.className = calendarCellClass(dateStr);
     cell.querySelector('.cal-dots')?.remove();
     const html = daySubjectDotsHtml(dateStr, App.isHoliday(dateStr));
@@ -797,13 +869,17 @@ const UI = (() => {
     const totalDays = DateUtils.daysInMonth(year, month);
     const today = DateUtils.todayStr();
 
+    // Build the date -> records index once instead of scanning all attendance
+    // for every cell (O(n·days) → O(n + days)).
+    const byDate = buildAttendanceByDate();
+
     let cells = '';
     for (let i = 0; i < firstDow; i++) cells += `<div class="cal-cell empty"></div>`;
     for (let day = 1; day <= totalDays; day++) {
       const dateStr = DateUtils.toISODate(new Date(year, month, day));
       const holiday = App.isHoliday(dateStr);
-      const cls = calendarCellClass(dateStr);
-      cells += `<button class="${cls}" data-date="${dateStr}"><span class="cal-day-num">${day}</span>${daySubjectDotsHtml(dateStr, holiday)}</button>`;
+      const cls = calendarCellClass(dateStr, byDate);
+      cells += `<button class="${cls}" data-date="${dateStr}"><span class="cal-day-num">${day}</span>${daySubjectDotsHtml(dateStr, holiday, byDate)}</button>`;
     }
 
     const subjectLegend = App.state.subjects.length
@@ -1029,22 +1105,37 @@ const UI = (() => {
         const subjectId = Number(btn.dataset.subject);
         const value = btn.dataset.status;
         const classTime = btn.dataset.time || '00:00';
+        // Every status button lives inside exactly one .day-slot; fall back
+        // to the subject card only if the DOM shape ever changes.
         const row = btn.closest('.day-slot') || btn.closest('.day-subject-card');
+        if (!row) return;
+        // Guard against rapid re-taps while a write is in flight.
+        if (row.dataset.saving === '1') return;
+        row.dataset.saving = '1';
+
+        const buttons = row.querySelectorAll('.day-status-btn');
+        buttons.forEach(b => { b.disabled = true; });
         // Optimistic UI: highlight immediately (this slot only)
-        row.querySelectorAll('.day-status-btn').forEach(b => b.classList.remove('active'));
+        buttons.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         btn.classList.add('pulse');
         setTimeout(() => btn.classList.remove('pulse'), 280);
+
         try {
           await App.markAttendance(subjectId, dateStr, classTime, value);
-          // Soft-refresh color chips on that day without closing the sheet
+          // Soft-refresh color chips on that day without closing the sheet.
+          // No-op if the date isn't in the currently visible month grid.
           refreshCalendarCell(dateStr);
         } catch (err) {
-          toast(err.message);
+          toast(err.message || 'Could not mark this class.');
+          // Revert to the canonical state from memory.
           const cur = App.recordFor(subjectId, dateStr, classTime)?.status || '';
-          row.querySelectorAll('.day-status-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.status === cur);
-          });
+          buttons.forEach(b => b.classList.toggle('active', b.dataset.status === cur));
+        } finally {
+          // Re-enable only if the holiday toggle didn't lock the whole section.
+          const stillLocked = modalRoot().querySelector('#day-subjects.is-holiday-dim');
+          if (!stillLocked) buttons.forEach(b => { b.disabled = false; });
+          delete row.dataset.saving;
         }
       });
     });
@@ -1367,6 +1458,11 @@ const UI = (() => {
   async function checkBackupReminder() {
     const settings = App.state.settings;
     if (!settings || backupReminderShown || document.getElementById('backup-reminder')) return;
+    // The install gate blocks the app at a higher z-index (400). Don't open
+    // the reminder beneath it — that would silently consume the "show once"
+    // flag while never being visible to the user.
+    const installGate = document.getElementById('install-gate-root');
+    if (installGate && installGate.childElementCount) return;
     if (document.getElementById('name-onboard-root')?.childElementCount) return;
     if (modalRoot().childElementCount) return;
 
@@ -1668,6 +1764,28 @@ const UI = (() => {
       metaEl.textContent = bits.join(' · ');
       metaEl.style.display = bits.length ? '' : 'none';
     }
+    const verEl = document.getElementById('side-version');
+    if (verEl) verEl.textContent = APP_VERSION;
+  }
+
+
+  function openUserManual() {
+    closeSideMenu();
+    openModal(`
+      <div class="user-manual">
+        <p class="detail-note">Quick guide so you are not guessing.</p>
+        <ol class="manual-list">
+          <li><strong>Subjects</strong> — Add each course, pick a unique color, set target %, and optional weekly times.</li>
+          <li><strong>Weekly schedule</strong> — Use day chips + shared time, then Save. Home only shows those times for that weekday.</li>
+          <li><strong>Home</strong> — See shortfalls, semester %, subjects, exams, and today&rsquo;s classes. Mark all present skips cancelled slots.</li>
+          <li><strong>Calendar</strong> — Tap a day to mark Present / Absent / OD / Cancelled per slot. Add exams from the calendar page.</li>
+          <li><strong>Stats</strong> — Semester attendance, attended vs conducted, bunk room.</li>
+          <li><strong>Import</strong> — Side menu → Import from Self Attendance for portal screenshots.</li>
+          <li><strong>Backup</strong> — Settings → Export JSON. Data lives on this device (IndexedDB), not in the app update cache.</li>
+          <li><strong>Updates</strong> — When a new version is ready, tap Update now. Records stay put.</li>
+        </ol>
+      </div>
+    `, { title: 'User manual' });
   }
 
   function openSideMenu() {
@@ -1764,6 +1882,7 @@ const UI = (() => {
     openBtn?.addEventListener('click', openSideMenu);
     overlay?.addEventListener('click', closeSideMenu);
     document.getElementById('side-edit-profile')?.addEventListener('click', openProfileEditor);
+    document.getElementById('side-user-manual')?.addEventListener('click', () => openUserManual());
     document.getElementById('side-goto-settings')?.addEventListener('click', () => {
       closeSideMenu();
       navigate('settings');
