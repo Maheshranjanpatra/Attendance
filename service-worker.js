@@ -10,7 +10,7 @@
  *  3. User taps Update → page posts { type: 'SKIP_WAITING' }
  *  4. This SW activates, claims clients; page reloads on controllerchange
  */
-const CACHE_VERSION = 'myattendance-v25.1'; // bump: shell list changed
+const CACHE_VERSION = 'myattendance-v25.2'; // bump: boot script fix
 const SHELL_FILES = [
   './',
   './index.html',

@@ -94,32 +94,12 @@
   <script src="js/screenshot-import.js"></script>
   <script src="js/ui.js"></script>
   <script>
-    (async function boot() {
-      // Paint nav icons from the inline SVG set (no external icon fonts).
-      document.querySelectorAll('.nav-icon, .side-link-icon[data-icon]').forEach(span => {
-        const key = span.dataset.icon;
-        span.innerHTML = Icons[key] || '';
-      });
-      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
-      const fallbackIcon = document.getElementById('app-update-icon-fallback');
-      if (fallbackIcon && typeof Icons !== 'undefined') {
-        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
-      }
-      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
-      const fallbackIcon = document.getElementById('app-update-icon-fallback');
-      if (fallbackIcon && typeof Icons !== 'undefined') {
-        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
-      }
-      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
-      const fallbackIcon = document.getElementById('app-update-icon-fallback');
-      if (fallbackIcon && typeof Icons !== 'undefined') {
-        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
-      }
-      // Fallback update-banner icon (used only if UI.showUpdateCard is missing).
-      const fallbackIcon = document.getElementById('app-update-icon-fallback');
-      if (fallbackIcon && typeof Icons !== 'undefined') {
-        fallbackIcon.innerHTML = Icons.rocketUp || Icons.download || Icons.bell || '';
-      }
+      (async function boot() {
+    // Paint nav icons from the inline SVG set (no external icon fonts).
+    document.querySelectorAll('.nav-icon, .side-link-icon[data-icon]').forEach(span => {
+      const key = span.dataset.icon;
+      span.innerHTML = Icons[key] || '';
+    });
 
       await AttendanceDB.open();
       await App.loadAll();
@@ -179,7 +159,7 @@
         const body =
           'Fresh features and fixes are ready. Takes under a second — your attendance data stays on this device.';
 
-        if (window.UI && typeof UI.showUpdateCard === 'function') {
+        if (typeof UI !== 'undefined' && typeof UI.showUpdateCard === 'function') {
           UI.showUpdateCard({
             title: 'A new version is available!',
             body,
