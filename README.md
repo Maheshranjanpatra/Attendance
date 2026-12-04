@@ -1,4 +1,4 @@
-# Myattendance — Offline-First Attendance PWA
+# My Attendance — Offline-First Attendance PWA
 
 A mobile-first, offline-first student attendance tracker. Vanilla JS, no
 build step. The app shell and data work offline; screenshot OCR loads
