@@ -218,31 +218,28 @@ const App = (() => {
    * the subject does not meet that day → return [] (no phantom slots).
    */
   function slotsForSubjectDate(subjectId, dateStr) {
-    const dow = DateUtils.dayOfWeek(dateStr);
-
-    // 1. Anything already recorded for this exact subject+date wins,
-    //    so historical marks stay visible & editable.
-    const recordedTimes = [...new Set(
+    const recorded = [...new Set(
       state.attendance
         .filter(r => r.subjectId === subjectId && r.date === dateStr)
         .map(r => normClassTime(r.classTime))
     )].sort();
-    if (recordedTimes.length) return recordedTimes;
 
-    // 2. Scheduled times for this weekday.
-    const subjectTimetable = state.timetable.filter(t => t.subjectId === subjectId);
-    const scheduledTimes = [...new Set(
-      subjectTimetable
-        .filter(t => Number(t.dayOfWeek) === dow)
-        .map(t => normClassTime(t.time))
+    // Holidays never generate classes; only manual records remain.
+    if (isHoliday(dateStr)) return recorded;
+
+    const timetable = state.timetable.filter(t => t.subjectId === subjectId);
+    // No timetable at all: one default "Flex" slot unless something is recorded.
+    if (!timetable.length) return recorded.length ? recorded : ['00:00'];
+
+    const dow = DateUtils.dayOfWeek(dateStr);
+    const scheduled = [...new Set(
+      timetable.filter(t => Number(t.dayOfWeek) === dow).map(t => normClassTime(t.time))
     )].sort();
-    if (scheduledTimes.length) return scheduledTimes;
-
-    // 3. Subject has a timetable but not on this weekday → no class.
-    if (subjectTimetable.length) return [];
-
-    // 4. Subject has no timetable at all → default single "Flex" slot.
-    return ['00:00'];
+    const unmarked = scheduled.filter(t => !recorded.includes(t));
+    // A record at a non-timetable time (Flex/import/old time) covers one
+    // scheduled class, so it is never counted twice.
+    const extras = recorded.filter(t => !scheduled.includes(t)).length;
+    return [...recorded, ...unmarked.slice(extras)].sort();
   }
 
   function isHoliday(dateStr) {
@@ -274,9 +271,6 @@ const App = (() => {
    * instead of creating a second one. Also matches legacy imports that used "".
    */
   async function markAttendance(subjectId, dateStr, classTime, status, notes = '') {
-    if (isHoliday(dateStr)) {
-      throw new Error('This date is marked as a holiday. Remove the holiday first to mark attendance.');
-    }
     const ct = normClassTime(classTime);
     // Prefer in-memory lookup first for speed; fall back to DB only if missing.
     let existing = state.attendance.find(
@@ -319,9 +313,7 @@ const App = (() => {
   }
 
   async function markAllClassesPresent(dateStr) {
-    if (isHoliday(dateStr)) {
-      throw new Error('This date is marked as a holiday. Remove the holiday first to mark attendance.');
-    }
+    await loadAll(); // fresh data, so marks made elsewhere are never overwritten
 
     const slots = state.subjects.flatMap(subject =>
       slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))

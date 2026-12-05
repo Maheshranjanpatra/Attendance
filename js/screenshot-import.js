@@ -492,23 +492,14 @@ const ScreenshotImport = (() => {
         continue;
       }
 
-      const existing = App.state.attendance.find(
-        r => r.subjectId === sid && r.date === dateStr && (r.classTime === classTime || !r.classTime)
-      );
-
-      try {
-        await App.markAttendance(sid, dateStr, classTime, status);
-        if (existing) updated++;
-        else added++;
-      } catch (err) {
-        // Only treat a genuine holiday block as a skip; anything else is a
-        // real failure that the caller must see (no silent data loss).
-        if (App.isHoliday && App.isHoliday(dateStr)) {
-          skippedHoliday++;
-        } else {
-          throw err;
-        }
+      // Never overwrite or duplicate: any record for this subject+date wins.
+      if (App.state.attendance.some(r => r.subjectId === sid && r.date === dateStr)) {
+        updated++; // counted as "kept"
+        continue;
       }
+
+      await App.markAttendance(sid, dateStr, classTime, status);
+      added++;
     }
 
     await App.loadAll();

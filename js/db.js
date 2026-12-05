@@ -419,7 +419,11 @@ const AttendanceDB = (() => {
             idMap.subjects.set(id, newId);
           }
         } else {
-          const newId = await reqToPromise(stores.subjects.add(rest));
+          // Reuse a same-named subject so merging never duplicates it.
+          const key = subj.name.trim().toLowerCase();
+          const all = await reqToPromise(stores.subjects.getAll());
+          const match = all.find(s => String(s.name || '').trim().toLowerCase() === key);
+          const newId = match ? match.id : await reqToPromise(stores.subjects.add(rest));
           idMap.subjects.set(id, newId);
         }
       }
@@ -432,9 +436,11 @@ const AttendanceDB = (() => {
           await putOrAdd(stores.attendance, { ...rec, classTime: rest.classTime, subjectId: mappedSubjectId });
         } else {
           // unique_slot index would abort the WHOLE import on a clash — skip dupes instead.
-          const clash = await reqToPromise(
-            stores.attendance.index('unique_slot').get([mappedSubjectId, rest.date, rest.classTime])
-          );
+          const slotIndex = stores.attendance.index('unique_slot');
+          let clash = await reqToPromise(slotIndex.get([mappedSubjectId, rest.date, rest.classTime]));
+          if (!clash && rest.classTime === '00:00') { // legacy records use ""
+            clash = await reqToPromise(slotIndex.get([mappedSubjectId, rest.date, '']));
+          }
           if (!clash) await reqToPromise(stores.attendance.add({ ...rest, subjectId: mappedSubjectId }));
         }
       }

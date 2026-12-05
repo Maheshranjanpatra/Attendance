@@ -271,21 +271,28 @@ const UI = (() => {
     // Box 1 — attendance alerts (full width)
     const lowSubjects = App.state.subjects
       .map(s => ({ subject: s, st: App.subjectStats(s) }))
-      .filter(({ st }) => st.hasData && st.percentage < st.target);
+      .filter(({ st }) => st.hasData && (st.percentage < st.target || !st.needed.reachable)
+        && st.needed.classesNeeded !== 0);
 
     const box1 = lowSubjects.length === 0 ? '' : `
       <section class="home-box home-box-alert" role="status">
         <div class="home-box-head">
           <span class="home-box-icon warn">${Icons.alertTriangle}</span>
-          <span class="home-box-title">Attendance shortfall</span>
+          <span class="home-box-title">Attendance recovery (${lowSubjects.length})</span>
         </div>
-        <div class="home-box-alert-body">
-          <div class="home-box-alert-copy">
-            <strong>${lowSubjects.length === 1 ? escapeHtml(lowSubjects[0].subject.name) + ' is below target' : lowSubjects.length + ' subjects need attention'}</strong>
-            <span>Overall can look fine while one course slips — quick check-in.</span>
-          </div>
-          <div class="home-box-alert-num">${lowSubjects.length}</div>
-        </div>
+        <div class="home-recovery-list">${lowSubjects.map(({ subject, st }) => {
+          const n = st.needed.classesNeeded;
+          const advice = st.needed.reachable
+            ? `Attend the next <strong>${n}</strong> class${n === 1 ? '' : 'es'} in a row`
+            : (Number(st.target) === 100 ? 'Target can no longer be reached' : 'Invalid target. Edit this subject');
+          return `<button type="button" class="home-recovery-row" data-goto-subject="${subject.id}" style="--accent:${safeCssColor(subject.color)}">
+            <span class="home-recovery-top">
+              <strong>${escapeHtml(subject.name)}</strong>
+              <span>${pct(st.percentage)} / target ${escapeHtml(st.target)}%</span>
+            </span>
+            <span class="home-recovery-need">${advice}</span>
+          </button>`;
+        }).join('')}</div>
       </section>`;
 
     // Box 2 — semester check (full width)
@@ -304,7 +311,7 @@ const UI = (() => {
     // Box 3 — your subjects (left square in pair)
     const subjectsHtml = App.state.subjects.length === 0
       ? `<p class="detail-note" style="margin:0">No subjects yet.</p>`
-      : App.state.subjects.slice(0, 4).map(s => {
+      : App.state.subjects.map(s => {
           const st = App.subjectStats(s);
           return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${safeCssColor(s.color)}">
             <span class="subject-dot"></span>
@@ -350,7 +357,7 @@ const UI = (() => {
         <span class="home-today-name">${escapeHtml(subject.name)}</span>
         <span class="home-today-time">${classTime === '00:00' ? 'Flex' : escapeHtml(classTime)}</span>
         <span class="home-today-st ${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</span>
-      </div>`).join('') || `<p class="detail-note" style="margin:0">No classes scheduled today.</p>`;
+      </div>`).join('') || `<p class="detail-note" style="margin:0">${todayIsHoliday ? 'Holiday. No classes scheduled.' : 'No classes scheduled today.'}</p>`;
 
     const markButton = needsMark
       ? `<button type="button" class="btn btn-primary full-width" id="mark-all-present" style="margin-top:12px">
@@ -361,7 +368,7 @@ const UI = (() => {
     const box5 = `
       <section class="home-box home-box-today">
         <div class="home-sq-head">
-          <span>Today&rsquo;s classes</span>
+          <span>${todayIsHoliday ? 'Holiday &middot; manual records' : 'Today&rsquo;s classes'}</span>
           <span>${todaySlots.length} class${todaySlots.length === 1 ? '' : 'es'}</span>
         </div>
         <div class="home-today-list">${todayPreview}</div>
@@ -773,9 +780,7 @@ const UI = (() => {
       const title = escapeHtml((sub ? sub.name + ' · ' : '') + (e.title || 'Exam'));
       return `<i class="cal-chip cal-chip-exam${e.done ? ' is-done' : ''}" style="--chip:${color}" title="${title}${e.done ? ' (done)' : ''}"></i>`;
     }).join('');
-    if (holiday) {
-      return `<span class="cal-dots"><i class="cal-chip cal-chip-holiday" title="Holiday"></i>${examChips}</span>`;
-    }
+    const holidayChip = holiday ? '<i class="cal-chip cal-chip-holiday" title="Holiday"></i>' : '';
     const records = byDate
       ? (byDate.get(dateStr) || [])
       : App.state.attendance.filter(r => r.date === dateStr && r.status !== 'CANCELLED');
@@ -791,8 +796,8 @@ const UI = (() => {
       const name = escapeHtml(sub ? sub.name : 'Subject');
       return `<i class="cal-chip ${absent ? 'is-absent' : 'is-present'}" style="--chip:${color}" title="${escapeHtml(name)}: ${escapeHtml(r.status)}"></i>`;
     }).join('');
-    if (!chips && !examChips) return '';
-    return `<span class="cal-dots">${chips}${examChips}</span>`;
+    if (!holidayChip && !chips && !examChips) return '';
+    return `<span class="cal-dots">${holidayChip}${chips}${examChips}</span>`;
   }
 
   function openAddExamModal(prefillDate = '') {
@@ -973,17 +978,20 @@ const UI = (() => {
 
   function openDayDetail(dateStr) {
     const holiday = App.isHoliday(dateStr);
-    const records = App.state.attendance.filter(r => r.date === dateStr);
 
     const statusBtn = (sid, status, label, cls, active, classTime) =>
-      `<button type="button" class="day-status-btn ${cls} ${active ? 'active' : ''}" data-subject="${sid}" data-status="${status}" data-time="${classTime}" ${holiday ? 'disabled' : ''}>${label}</button>`;
+      `<button type="button" class="day-status-btn ${cls} ${active ? 'active' : ''}" data-subject="${sid}" data-status="${status}" data-time="${classTime}">${label}</button>`;
 
     const rows = App.state.subjects.map(s => {
-      const slots = App.slotsForSubjectDate(s.id, dateStr);
+      const scheduled = App.slotsForSubjectDate(s.id, dateStr);
+      // Nothing scheduled or recorded: still offer a manual entry.
+      const slots = scheduled.length ? scheduled : ['00:00'];
       const slotBlocks = slots.map(ct => {
         const found = App.recordFor(s.id, dateStr, ct);
         const st = found?.status || '';
-        const timeLabel = ct === '00:00' && slots.length === 1 ? '' : `<span class="day-slot-time">${escapeHtml(ct)}</span>`;
+        const timeLabel = !scheduled.length
+          ? '<span class="day-slot-time">Not scheduled (manual entry)</span>'
+          : ct === '00:00' && slots.length === 1 ? '' : `<span class="day-slot-time">${ct === '00:00' ? 'Flex' : escapeHtml(ct)}</span>`;
         return `<div class="day-slot" data-row-subject="${s.id}" data-time="${ct}">
           ${timeLabel}
           <div class="day-status-grid">
@@ -1027,7 +1035,8 @@ const UI = (() => {
       <div class="day-holiday-toggle card-inset">
         <label class="holiday-label"><input type="checkbox" id="holiday-toggle" ${holiday ? 'checked' : ''}> <span>Whole day off (holiday)</span></label>
       </div>
-      <div id="day-subjects" class="${holiday ? 'is-holiday-dim' : ''}">
+      ${holiday ? '<p class="detail-note">Holiday: no classes are scheduled. You can still record attendance manually.</p>' : ''}
+      <div id="day-subjects">
         ${App.state.subjects.length ? rows : `<p class="detail-note">No subjects yet. Add one first — then we can mark the day together.</p>`}
       </div>
       <section class="day-exams-section">
@@ -1135,9 +1144,7 @@ const UI = (() => {
           const cur = App.recordFor(subjectId, dateStr, classTime)?.status || '';
           buttons.forEach(b => b.classList.toggle('active', b.dataset.status === cur));
         } finally {
-          // Re-enable only if the holiday toggle didn't lock the whole section.
-          const stillLocked = modalRoot().querySelector('#day-subjects.is-holiday-dim');
-          if (!stillLocked) buttons.forEach(b => { b.disabled = false; });
+          buttons.forEach(b => { b.disabled = false; });
           delete row.dataset.saving;
         }
       });
@@ -1644,7 +1651,7 @@ const UI = (() => {
           totalSkip += res.skippedHoliday;
         }
         closeModal();
-        toast(`Imported: ${totalAdded} new, ${totalUpdated} updated${totalSkip ? `, ${totalSkip} holiday days skipped` : ''}.`);
+        toast(`Imported: ${totalAdded} new, ${totalUpdated} already marked (kept)${totalSkip ? `, ${totalSkip} holiday days skipped` : ''}.`);
         if (App.state.currentView === 'calendar' || App.state.currentView === 'dashboard' || App.state.currentView === 'subjects') {
           render();
         } else {

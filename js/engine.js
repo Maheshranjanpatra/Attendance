@@ -107,6 +107,9 @@ const AttendanceEngine = (() => {
     }
 
     const currentPct = (P / conducted) * 100;
+    if (!(targetPercentage >= 0 && targetPercentage <= 100)) {
+      return { classesNeeded: Infinity, reachable: false, projected: round(currentPct) };
+    }
     if (currentPct >= targetPercentage) {
       return { classesNeeded: 0, reachable: true, projected: round(currentPct) };
     }
