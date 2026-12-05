@@ -119,9 +119,10 @@ the screenshot itself is processed locally and is not uploaded.
   yet (listed in Future Expansion).
 - Backup reminders are in-app and are checked when the app is opened or
   returned to the foreground; system/background notifications are not used.
-- The dashboard can mark every subject's slots for today as Present in one
-  action. Existing statuses are overwritten; a date marked as a holiday must
-  be cleared before attendance can be recorded.
+- The dashboard can mark every subject's unmarked slots for today as Present in one
+  action. Existing attendance statuses (including ABSENT, OD, PRESENT and
+  CANCELLED) are preserved; a date marked as a holiday must be cleared before
+  attendance can be recorded.
 - Upcoming pending exams appear on the dashboard and link to their calendar day.
 - OCR imports are checked against portal totals when both totals can be read.
   Unverified results require manual review and are not selected automatically.
@@ -157,3 +158,15 @@ percentage/target view.
 - Added dashboard-wide attendance marking, upcoming exam reminders, and
   recurring backup reminders.
 - App branding is **Myattendance**.
+
+
+## Local regression checks
+
+Run the dependency-free attendance-math tests with Node:
+
+```bash
+node --test tests/engine.test.js
+```
+
+For browser, IndexedDB, backup/restore, install/update, offline, screenshot-import,
+and responsive-layout checks, follow `tests/manual-regression.md`.

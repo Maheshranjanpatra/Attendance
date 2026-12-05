@@ -1828,3 +1828,19 @@ body.install-locked { overflow: hidden; }
 :root:not([data-theme="light"]) .subject-dot {
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent, #6366f1) 50%, transparent);
 }
+
+
+/* Consistent keyboard focus without changing the existing visual identity. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent, #6366f1);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -96,6 +96,97 @@ const AttendanceDB = (() => {
     return reqToPromise(hasKey ? store.put(record) : store.add(record));
   }
 
+
+  /** Atomically save a subject and replace its timetable rows. */
+  async function saveSubjectWithTimetable(subject, entries) {
+    if (!subject || typeof subject !== 'object' || !String(subject.name || '').trim()) {
+      throw new Error('A subject name is required.');
+    }
+    if (!Array.isArray(entries)) throw new Error('Invalid timetable entries.');
+    for (const entry of entries) {
+      if (!entry || !Number.isInteger(Number(entry.dayOfWeek)) || Number(entry.dayOfWeek) < 0 || Number(entry.dayOfWeek) > 6 || !/^\d{2}:\d{2}$/.test(String(entry.time || ''))) {
+        throw new Error('Invalid timetable entry.');
+      }
+    }
+    return tx(['subjects', 'timetable'], 'readwrite', async (stores) => {
+      let subjectId = subject.id;
+      if (subjectId === undefined || subjectId === null) {
+        subjectId = await reqToPromise(stores.subjects.add(subject));
+      } else {
+        await reqToPromise(stores.subjects.put(subject));
+      }
+      const idx = stores.timetable.index('subjectId');
+      const cursorReq = idx.openCursor(IDBKeyRange.only(subjectId));
+      await new Promise((resolve, reject) => {
+        cursorReq.onsuccess = (event) => {
+          const cursor = event.target.result;
+          if (cursor) { cursor.delete(); cursor.continue(); } else resolve();
+        };
+        cursorReq.onerror = () => reject(cursorReq.error);
+      });
+      const seen = new Set();
+      for (const entry of entries) {
+        const normalized = { subjectId, dayOfWeek: Number(entry.dayOfWeek), time: String(entry.time) };
+        const key = `${normalized.dayOfWeek}|${normalized.time}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await reqToPromise(stores.timetable.add(normalized));
+      }
+      return subjectId;
+    });
+  }
+
+  function validateBackup(data, mode) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid backup file.');
+    if (!['replace', 'merge'].includes(mode)) throw new Error('Unknown backup import mode.');
+    const arrays = ['subjects', 'attendance', 'holidays', 'timetable', 'exams'];
+    for (const key of arrays) {
+      if (data[key] !== undefined && !Array.isArray(data[key])) throw new Error(`Invalid backup: ${key} must be a list.`);
+    }
+    const validId = id => Number.isSafeInteger(id) && id > 0;
+    for (const [i, subject] of (data.subjects || []).entries()) {
+      if (!subject || typeof subject !== 'object' || Array.isArray(subject) || typeof subject.name !== 'string' || !subject.name.trim()) {
+        throw new Error(`Invalid backup: subject ${i + 1} has no valid name.`);
+      }
+      if (subject.id !== undefined && subject.id !== null && !validId(subject.id)) {
+        throw new Error(`Invalid backup: subject ${i + 1} has an invalid ID.`);
+      }
+    }
+    const subjectIds = new Set((data.subjects || []).filter(x => x && x.id !== undefined && x.id !== null).map(x => String(x.id)));
+    const validDate = value => {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    for (const [i, rec] of (data.attendance || []).entries()) {
+      if (!rec || typeof rec !== 'object' || !validDate(rec.date) || !['PRESENT', 'ABSENT', 'OD', 'CANCELLED'].includes(rec.status)) {
+        throw new Error(`Invalid backup: attendance record ${i + 1} is malformed.`);
+      }
+      if (rec.id !== undefined && rec.id !== null && !validId(rec.id)) throw new Error(`Invalid backup: attendance record ${i + 1} has an invalid ID.`);
+      if (!validId(rec.subjectId)) throw new Error(`Invalid backup: attendance record ${i + 1} has no valid subject ID.`);
+      if (subjectIds.size && !subjectIds.has(String(rec.subjectId))) throw new Error(`Invalid backup: attendance record ${i + 1} refers to a missing subject.`);
+      if (rec.classTime != null && (typeof rec.classTime !== 'string' || (rec.classTime !== '' && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(rec.classTime)))) throw new Error(`Invalid backup: attendance record ${i + 1} has an invalid class time.`);
+    }
+    for (const [i, holiday] of (data.holidays || []).entries()) {
+      if (!holiday || typeof holiday !== 'object' || !validDate(holiday.date) || (holiday.id != null && !validId(holiday.id))) throw new Error(`Invalid backup: holiday ${i + 1} is malformed.`);
+    }
+    for (const [i, entry] of (data.timetable || []).entries()) {
+      if (!entry || typeof entry !== 'object' || (entry.id != null && !validId(entry.id)) || !Number.isInteger(Number(entry.dayOfWeek)) || Number(entry.dayOfWeek) < 0 || Number(entry.dayOfWeek) > 6 || (entry.time != null && (typeof entry.time !== 'string' || (entry.time !== '' && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.time))))) {
+        throw new Error(`Invalid backup: timetable entry ${i + 1} is malformed.`);
+      }
+      if (!validId(entry.subjectId)) throw new Error(`Invalid backup: timetable entry ${i + 1} has no valid subject ID.`);
+      if (subjectIds.size && !subjectIds.has(String(entry.subjectId))) throw new Error(`Invalid backup: timetable entry ${i + 1} refers to a missing subject.`);
+    }
+    for (const [i, exam] of (data.exams || []).entries()) {
+      if (!exam || typeof exam !== 'object' || (exam.id != null && !validId(exam.id)) || !validDate(exam.date) || (exam.title != null && typeof exam.title !== 'string')) {
+        throw new Error(`Invalid backup: exam ${i + 1} is malformed.`);
+      }
+    }
+    if (data.settings !== undefined && (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))) {
+      throw new Error('Invalid backup: settings are malformed.');
+    }
+  }
+
   // ---------------------------------------------------------------- Subjects
   async function addSubject(subject) {
     return tx('subjects', 'readwrite', (store) => reqToPromise(store.add(subject)));
@@ -303,7 +394,9 @@ const AttendanceDB = (() => {
    * Never called silently — the UI must confirm with the user first.
    */
   async function importData(data, mode = 'replace') {
-    if (!data || typeof data !== 'object') throw new Error('Invalid backup file');
+    // Validate everything before opening a write transaction. In particular,
+    // never clear existing records before discovering a malformed backup.
+    validateBackup(data, mode);
     const storeNames = ['subjects', 'attendance', 'holidays', 'timetable', 'exams', 'settings'];
 
     return tx(storeNames, 'readwrite', async (stores) => {
@@ -333,9 +426,10 @@ const AttendanceDB = (() => {
 
       for (const rec of (data.attendance || [])) {
         const { id, subjectId, ...rest } = rec;
+        if (!rest.classTime) rest.classTime = '00:00';
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
         if (mode === 'replace') {
-          await putOrAdd(stores.attendance, { ...rec, subjectId: mappedSubjectId });
+          await putOrAdd(stores.attendance, { ...rec, classTime: rest.classTime, subjectId: mappedSubjectId });
         } else {
           // unique_slot index would abort the WHOLE import on a clash — skip dupes instead.
           const clash = await reqToPromise(
@@ -357,8 +451,9 @@ const AttendanceDB = (() => {
 
       for (const te of (data.timetable || [])) {
         const { id, subjectId, ...rest } = te;
+        if (!rest.time) rest.time = '00:00';
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
-        if (mode === 'replace') await putOrAdd(stores.timetable, { ...te, subjectId: mappedSubjectId });
+        if (mode === 'replace') await putOrAdd(stores.timetable, { ...te, time: rest.time, subjectId: mappedSubjectId });
         else {
           const all = await reqToPromise(stores.timetable.getAll());
           const time = rest.time || '00:00';
@@ -372,7 +467,13 @@ const AttendanceDB = (() => {
         const { id, subjectId, ...rest } = ex;
         const mappedSubjectId = idMap.subjects.get(subjectId) ?? subjectId;
         if (mode === 'replace') await putOrAdd(stores.exams, { ...ex, subjectId: mappedSubjectId });
-        else await reqToPromise(stores.exams.add({ ...rest, subjectId: mappedSubjectId }));
+        else {
+          const existingExams = await reqToPromise(stores.exams.getAll());
+          const duplicate = existingExams.some(item =>
+            item.date === ex.date && item.subjectId === mappedSubjectId && (item.title || '') === (ex.title || '')
+          );
+          if (!duplicate) await reqToPromise(stores.exams.add({ ...rest, subjectId: mappedSubjectId }));
+        }
       }
 
       if (data.settings) {
@@ -406,7 +507,7 @@ const AttendanceDB = (() => {
 
   return {
     open,
-    addSubject, updateSubject, deleteSubject, getAllSubjects, getSubject,
+    addSubject, updateSubject, saveSubjectWithTimetable, deleteSubject, getAllSubjects, getSubject,
     addAttendance, updateAttendance, deleteAttendance, findAttendanceSlot,
     getAttendanceBySubject, getAttendanceByDate, getAllAttendance, getAttendanceByDateRange,
     addHoliday, removeHoliday, getAllHolidays, getHolidayByDate,

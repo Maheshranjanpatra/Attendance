@@ -26,6 +26,13 @@ const UI = (() => {
       .replace(/'/g, '&#39;');
   }
 
+  // Subject colours are user/import-controlled. Only accept hex colours before
+  // placing them in CSS declarations; fall back to the app accent otherwise.
+  function safeCssColor(value, fallback = APP_CONFIG.color || '#6366f1') {
+    const color = String(value || '').trim();
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color : fallback;
+  }
+
   function severityBadge(severity, size = 'md') {
     return `<span class="badge badge-${severity.level.toLowerCase()} badge-${size}">
       <span class="badge-icon">${Icons[toCamel(severity.icon)] || ''}</span>
@@ -118,7 +125,7 @@ const UI = (() => {
       <div class="modal-backdrop">
         <div class="modal-sheet ${wide ? 'modal-wide' : ''}">
           <div class="modal-header">
-            <h3>${title}</h3>
+            <h3>${escapeHtml(title)}</h3>
             <button class="icon-btn modal-close" aria-label="Close">${Icons.close}</button>
           </div>
           <div class="modal-body">${innerHtml}</div>
@@ -137,7 +144,7 @@ const UI = (() => {
       <p class="confirm-text">${message}</p>
       <div class="modal-actions">
         <button class="btn btn-ghost" data-action="cancel">Cancel</button>
-        <button class="btn btn-danger" data-action="confirm">${confirmLabel}</button>
+        <button class="btn btn-danger" data-action="confirm">${escapeHtml(confirmLabel)}</button>
       </div>
     `, { title: 'Please confirm' });
     modalRoot().querySelector('[data-action="cancel"]').addEventListener('click', closeModal);
@@ -299,7 +306,7 @@ const UI = (() => {
       ? `<p class="detail-note" style="margin:0">No subjects yet.</p>`
       : App.state.subjects.slice(0, 4).map(s => {
           const st = App.subjectStats(s);
-          return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${s.color || '#6366f1'}">
+          return `<button type="button" class="home-subj-row" data-goto-subject="${s.id}" style="--accent:${safeCssColor(s.color)}">
             <span class="subject-dot"></span>
             <span class="home-subj-name">${escapeHtml(s.name)}</span>
             <span class="home-subj-pct">${st.hasData ? pct(st.percentage) : '—'}</span>
@@ -321,7 +328,7 @@ const UI = (() => {
     const examPreview = upcoming.length
       ? upcoming.map(exam => {
           const subject = App.state.subjects.find(s => s.id === exam.subjectId);
-          return `<div class="home-exam-chip" style="--accent:${subject?.color || '#6366f1'}">
+          return `<div class="home-exam-chip" style="--accent:${safeCssColor(subject?.color)}">
             <strong>${escapeHtml(subject?.name || 'Subject')}</strong>
             <span>${escapeHtml(DateUtils.relativeLabel(exam.date))}</span>
           </div>`;
@@ -339,7 +346,7 @@ const UI = (() => {
     // Box 5 — today's classes (full width) + mark-all button
     const todayPreview = todaySlots.map(({ subject, classTime, status }) => `
       <div class="home-today-row">
-        <span class="subject-dot" style="background:${subject.color || '#6366f1'}"></span>
+        <span class="subject-dot" style="background:${safeCssColor(subject.color)}"></span>
         <span class="home-today-name">${escapeHtml(subject.name)}</span>
         <span class="home-today-time">${classTime === '00:00' ? 'Flex' : escapeHtml(classTime)}</span>
         <span class="home-today-st ${status ? 'st-' + status.toLowerCase() : 'st-none'}">${status ? statusLabel(status) : 'Not marked'}</span>
@@ -434,7 +441,7 @@ const UI = (() => {
         : 'No classes recorded yet. Mark one to get started.';
 
       return `
-      <div class="card subject-card" style="--accent:${s.color || APP_CONFIG.color}">
+      <div class="card subject-card" style="--accent:${safeCssColor(s.color)}">
         <div class="subject-card-top">
           <div>
             <div class="subject-card-name">${escapeHtml(s.name)}</div>
@@ -633,16 +640,8 @@ const UI = (() => {
         color
       };
 
-      let savedId = subjectId;
-      if (existing) {
-        await AttendanceDB.updateSubject({ ...existing, ...payload });
-      } else {
-        savedId = await AttendanceDB.addSubject(payload);
-      }
-
-      // Sync timetable: delete old rows, recreate unique day+time pairs.
-      for (const tt of existingTimetable) await AttendanceDB.deleteTimetableEntry(tt.id);
       const rows = modalRoot().querySelectorAll('.timetable-row');
+      const timetableEntries = [];
       const seen = new Set();
       for (const row of rows) {
         const day = Number(row.querySelector('[name="ttDay"]').value);
@@ -651,8 +650,15 @@ const UI = (() => {
         const key = `${day}|${time}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        await AttendanceDB.addTimetableEntry({ subjectId: savedId, dayOfWeek: day, time });
+        timetableEntries.push({ dayOfWeek: day, time });
       }
+
+      // Save the subject and its timetable as one IndexedDB transaction. A
+      // failed timetable write can no longer leave a half-updated subject.
+      await AttendanceDB.saveSubjectWithTimetable(
+        existing ? { ...existing, ...payload } : payload,
+        timetableEntries
+      );
 
       await App.loadAll();
       closeModal();
@@ -741,7 +747,7 @@ const UI = (() => {
 
   // --------------------------------------------------------------- Calendar
   function subjectColor(subject) {
-    return (subject && subject.color) || '#6366f1';
+    return safeCssColor(subject && subject.color);
   }
 
   /** Build a date -> non-cancelled attendance records index once per render. */
@@ -783,7 +789,7 @@ const UI = (() => {
       const color = subjectColor(sub);
       const absent = r.status === 'ABSENT';
       const name = escapeHtml(sub ? sub.name : 'Subject');
-      return `<i class="cal-chip ${absent ? 'is-absent' : 'is-present'}" style="--chip:${color}" title="${name}: ${r.status}"></i>`;
+      return `<i class="cal-chip ${absent ? 'is-absent' : 'is-present'}" style="--chip:${color}" title="${escapeHtml(name)}: ${escapeHtml(r.status)}"></i>`;
     }).join('');
     if (!chips && !examChips) return '';
     return `<span class="cal-dots">${chips}${examChips}</span>`;
@@ -988,7 +994,7 @@ const UI = (() => {
           </div>
         </div>`;
       }).join('');
-      return `<div class="day-subject-card" style="--accent:${s.color || '#6366f1'}" data-row-subject="${s.id}">
+      return `<div class="day-subject-card" style="--accent:${safeCssColor(s.color)}" data-row-subject="${s.id}">
         <div class="day-subject-name"><span class="subject-dot"></span>${escapeHtml(s.name)}</div>
         ${slotBlocks}
       </div>`;
@@ -998,7 +1004,7 @@ const UI = (() => {
     const examListHtml = dayExams.length
       ? dayExams.map(ex => {
           const sub = App.state.subjects.find(s => s.id === ex.subjectId);
-          const color = sub?.color || '#f59e0b';
+          const color = safeCssColor(sub?.color, '#f59e0b');
           const label = escapeHtml(ex.title || 'Exam');
           const subName = escapeHtml(sub?.name || 'Subject');
           return `<div class="exam-row ${ex.done ? 'is-done' : ''}" data-exam-id="${ex.id}">
@@ -1161,7 +1167,7 @@ const UI = (() => {
     const classCountHtml = App.state.subjects.length === 0
       ? `<div class="empty-note">No subjects yet — nothing to count.</div>`
       : perSubject.map(p => `
-          <div class="class-count-row" style="--accent:${p.subject.color || '#6366f1'}">
+          <div class="class-count-row" style="--accent:${safeCssColor(p.subject.color)}">
             <span class="subject-dot"></span>
             <span class="class-count-name">${escapeHtml(p.subject.name)}</span>
             <span class="class-count-fraction" title="(Present + OD) / conducted"><strong>${p.effectivePresent || 0}</strong><span class="class-count-slash">/</span>${p.conducted || 0}</span>
@@ -1198,7 +1204,7 @@ const UI = (() => {
             <div class="stat-subject-row">
               <span>${escapeHtml(p.subject.name)}</span>
               <div class="stat-subject-right">
-                ${progressBar(p.hasData ? p.percentage : 0, AttendanceEngine.getSeverity(p.hasData ? p.percentage : 0, p.subject.targetPercentage ?? settings.defaultTarget).level)}
+                ${progressBar(p.hasData ? p.percentage : 0, AttendanceEngine.getSeverity(p.hasData ? p.percentage : 0, p.subject.targetPercentage ?? settings.defaultTarget, AttendanceEngine.calculateClassesNeeded(p.present || 0, p.absent || 0, p.od || 0, p.subject.targetPercentage ?? settings.defaultTarget, settings.odCountsAsPresent)).level)}
                 <span>${p.hasData ? pct(p.percentage) : '—'}</span>
               </div>
             </div>`).join('')             : `<div class="empty-note">Add subjects to see a per-subject attendance breakdown.</div>`}

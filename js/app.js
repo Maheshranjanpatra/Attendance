@@ -349,7 +349,7 @@ const App = (() => {
     });
   }
 
-  /** true if at least one slot is unmarked or ABSENT (button should be usable). */
+  /** true if at least one slot is unmarked (bulk marking never overwrites saved statuses). */
   function todayNeedsPresentMark(dateStr) {
     const slots = state.subjects.flatMap(subject =>
       slotsForSubjectDate(subject.id, dateStr).map(classTime => ({ subject, classTime }))
